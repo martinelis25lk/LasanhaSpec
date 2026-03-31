@@ -1,11 +1,11 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5433/lasanhaspec
-    username: guilherme
-    password: REDACTED_PASSWORD
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
   profiles:
-    active: dev
+    active: local
 
   jpa:
     hibernate:
@@ -20,3 +20,6 @@ spring:
     s3:
       bucket-name: lasanhaspec-vehicle-images-dev
 
+jwt:
+  secret: ${jwt.secret}
+  expiration: ${jwt.expiration}
