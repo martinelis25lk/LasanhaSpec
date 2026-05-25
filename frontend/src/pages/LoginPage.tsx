@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { login } from "../api/authApi";
@@ -6,23 +7,26 @@ import "./LoginPage.css";
 export default function LoginPage() {
   const navigate = useNavigate();
 
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
   async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  event.preventDefault();
 
-    try {
-      const data = await login({ username, password });
+  try {
+    localStorage.removeItem("token");
 
-      localStorage.setItem("token", data.token);
+    const token = await login({ email, password });
 
-      navigate("/");
-    } catch {
-      setError("Usuário ou senha inválidos.");
-    }
+    localStorage.setItem("token", token);
+
+    navigate("/");
+  } catch (error) {
+    console.error("Erro no login:", error);
+    setError("Usuário ou senha inválidos.");
   }
+}
 
   return (
     <main className="login-page">
@@ -36,8 +40,8 @@ export default function LoginPage() {
           <input
             className="login-input"
             placeholder="Usuário ou email"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
           />
 
           <input
@@ -51,6 +55,14 @@ export default function LoginPage() {
           <button className="login-button" type="submit">
             Entrar
           </button>
+
+          <p className="login-register-link">
+             Não tem conta? 
+              <Link
+              to="/register" onClick={() => localStorage.removeItem("token")}>
+              Cadastre-se
+              </Link>
+          </p>
 
           {error && <p className="login-error">{error}</p>}
         </form>
