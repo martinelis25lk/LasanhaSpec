@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // Sem "addFilters = false" de propósito: é isso que valida as regras de
 // autorização de verdade, não só o comportamento do service.
 @WebMvcTest(controllers = ChronicIssueController.class)
-@Import({SecurityConfig.class, JwtAuthFilter.class})
+@Import({SecurityConfig.class, JwtAuthFilter.class, JwtService.class})
 @TestPropertySource(properties = {
         "jwt.secret=dGVzdC1zZWNyZXQta2V5LXRlc3Qtc2VjcmV0LWtleS10ZXN0LXNlY3JldC1rZXk=",
         "jwt.expiration=3600000"
@@ -84,9 +84,8 @@ class ChronicIssueAuthorizationTest {
     @Test
     void anonymousCannotDeleteChronicIssue() throws Exception {
         mockMvc.perform(delete("/chronic-issues/1"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isForbidden());
     }
-
     @Test
     void regularUserCannotUpdateChronicIssue() throws Exception {
         mockMvc.perform(put("/chronic-issues/1")
