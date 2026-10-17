@@ -41,10 +41,14 @@ export default function CatalogPage() {
 
   useEffect(() => { load(); }, []);
 
+  const normalize = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
   const filtered = vehicles.filter((v) => {
-    const matchesSearch = `${v.brand} ${v.model} ${v.year} ${v.engineCode}`
-      .toLowerCase().includes(search.toLowerCase());
-    const matchesBrand = brand ? v.brand.toLowerCase() === brand.toLowerCase() : true;
+    const term = normalize(search);
+    const haystack = normalize(`${v.brand} ${v.model} ${v.year} ${v.engineCode}`);
+    const matchesSearch = haystack.includes(term);
+    const matchesBrand = brand ? normalize(v.brand) === normalize(brand) : true;
     return matchesSearch && matchesBrand;
   });
 
