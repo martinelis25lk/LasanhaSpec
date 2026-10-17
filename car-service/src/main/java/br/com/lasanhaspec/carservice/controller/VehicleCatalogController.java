@@ -41,9 +41,8 @@ public class VehicleCatalogController {
 
     @PostMapping()
     @ResponseStatus(HttpStatus.CREATED)
-    public VehicleCatalogModel createFactoryVehicle(@RequestBody VehicleCatalogModel vehicleCatalogModel){
-        System.out.println("CARRRO RECEBIDO: " + vehicleCatalogModel);
-        return vehicleCatalogService.save(vehicleCatalogModel);
+    public VehicleCatalogModel createFactoryVehicle(@Valid @RequestBody CreateVehicleCatalogModelDTO dto){
+        return vehicleCatalogService.create(dto);
     }
 
     @GetMapping
@@ -60,7 +59,7 @@ public class VehicleCatalogController {
 
 
     @PutMapping("/{id}")
-    public ResponseEntity<VehicleCatalogDTO> updateVehicleCatalogModel(@Valid @PathVariable Long id, @RequestBody CreateVehicleCatalogModelDTO dto ){
+    public ResponseEntity<VehicleCatalogDTO> updateVehicleCatalogModel(@PathVariable Long id, @Valid @RequestBody CreateVehicleCatalogModelDTO dto){
         return ResponseEntity.ok(vehicleCatalogService.updateVehicleCatalog(id, dto));
 
     }
@@ -76,7 +75,3 @@ public class VehicleCatalogController {
 
 
 }
-
-
-
-

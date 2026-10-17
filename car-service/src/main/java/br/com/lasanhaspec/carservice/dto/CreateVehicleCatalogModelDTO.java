@@ -1,8 +1,16 @@
 package br.com.lasanhaspec.carservice.dto;
 
 
+import br.com.lasanhaspec.carservice.domain.enums.DriveType;
+import br.com.lasanhaspec.carservice.domain.enums.FuelType;
+import br.com.lasanhaspec.carservice.domain.enums.TransmissionModel;
+import br.com.lasanhaspec.carservice.domain.enums.TransmissionType;
 import jakarta.validation.constraints.*;
+import lombok.Getter;
+import lombok.Setter;
 
+@Getter
+@Setter
 public class CreateVehicleCatalogModelDTO {
 
 
@@ -38,6 +46,16 @@ public class CreateVehicleCatalogModelDTO {
     @NotNull
     @Positive
     private Integer factoryWeight;
+
+    private Double displacement;
+    private Integer cylinderCount;
+    private Double topSpeed;
+    private Double acceleration0to100;
+    private FuelType fuelType;
+    private DriveType driveType;
+    private TransmissionType transmissionType;
+    private TransmissionModel transmissionModel;
+    private Integer gearCount;
 
 
     // campos para correspondência com a FIPE
@@ -151,4 +169,3 @@ public class CreateVehicleCatalogModelDTO {
 
 
 }
-

@@ -107,7 +107,14 @@ public class ChronicIssueService {
         ChronicIssue chronicIssue = chronicIssueRepository.findById(id)
                 .orElseThrow(()-> new ResourceNotFoundException("chronic issue not found"));
 
-
+        chronicIssue.setTitle(dto.getTitle());
+        chronicIssue.setDescription(dto.getDescription());
+        chronicIssue.setSeverity(IssueSeverity.valueOf(dto.getSeverity()));
+        chronicIssue.setIssueCategory(IssueCategory.valueOf(dto.getCategory()));
+        chronicIssue.setCostMin(dto.getCostMin());
+        chronicIssue.setCostMax(dto.getCostMax());
+        chronicIssue.setMillageMin(dto.getMillageMin());
+        chronicIssue.setMillageMax(dto.getMillageMax());
         chronicIssue.setSymptoms(dto.getSymptoms());
         chronicIssue.setAffectedEngines(dto.getAffectedEngines());
         chronicIssue.setAffectedYears(dto.getAffectedYears());
@@ -118,6 +125,7 @@ public class ChronicIssueService {
 
         ChronicIssueDetailDTO chronicIssueDetailDTO = new ChronicIssueDetailDTO();
 
+        chronicIssueDetailDTO.setChronicIssueCardDTO(mapToCardDTO(chronicIssue));
         chronicIssueDetailDTO.setRepairComplexity(chronicIssue.getRepairComplexity());
         chronicIssueDetailDTO.setAffectedYears(chronicIssue.getAffectedYears());
         chronicIssueDetailDTO.setAffectedEngines(chronicIssue.getAffectedEngines());
