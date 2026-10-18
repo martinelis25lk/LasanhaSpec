@@ -15,6 +15,7 @@ export interface ChronicIssueCard {
   title: string;
   description: string;
   severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  status?: "PENDING" | "IN_REVIEW" | "APPROVED" | "REJECTED";
   millageMin: number;
   millageMax: number;
   costMin: number;

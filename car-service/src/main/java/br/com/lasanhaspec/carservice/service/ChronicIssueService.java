@@ -351,6 +351,7 @@ public class ChronicIssueService {
         dto.setTitle(issue.getTitle());
         dto.setDescription(issue.getDescription());
         dto.setSeverity(issue.getSeverity().name());
+        dto.setStatus(issue.getStatus().name());
         dto.setCostMin(issue.getCostMin());
         dto.setCostMax(issue.getCostMax());
         dto.setMillageMin(issue.getMillageMin());

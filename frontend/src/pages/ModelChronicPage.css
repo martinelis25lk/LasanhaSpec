@@ -32,6 +32,10 @@
 .sev-medium { background: rgba(184,134,11,.12); color: #b8860b; border: 1px solid rgba(184,134,11,.3); }
 .sev-high   { background: rgba(184,134,11,.12); color: #b8860b; border: 1px solid rgba(184,134,11,.3); }
 .sev-critical { background: rgba(156,43,43,.15); color: #9c2b2b; border: 1px solid rgba(156,43,43,.35); }
+.status-pending   { background: rgba(184,134,11,.12); color: #b8860b; border: 1px solid rgba(184,134,11,.3); }
+.status-in_review { background: rgba(61,122,168,.15); color: #3d7aa8; border: 1px solid rgba(61,122,168,.35); }
+.status-approved  { background: rgba(95,122,74,.12);  color: #5f7a4a; border: 1px solid rgba(95,122,74,.3); }
+.status-rejected  { background: rgba(156,43,43,.15);  color: #9c2b2b; border: 1px solid rgba(156,43,43,.35); }
 
 .ic-title { font-size: 16px; font-weight: 600; color: #3d7aa8; cursor: pointer; margin: 0; transition: color 0.15s; }
 .ic-title:hover { color: #5f7a4a; }

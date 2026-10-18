@@ -10,6 +10,7 @@ public class ChronicIssueCardDTO {
     private Integer millageMin, millageMax, costMin, costMax;
     private String description, severity;
     private String preventiveMaintenance;
+    private String status;
 
     public Long getId() {
         return id;
@@ -97,5 +98,13 @@ public class ChronicIssueCardDTO {
 
     public void setSeverity(String severity) {
         this.severity = severity;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

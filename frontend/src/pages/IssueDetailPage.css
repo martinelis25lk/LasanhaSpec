@@ -15,6 +15,10 @@
 .sev-medium { background: rgba(184,134,11,.12); color: #b8860b; border: 1px solid rgba(184,134,11,.3); }
 .sev-high { background: rgba(184,134,11,.12); color: #b8860b; border: 1px solid rgba(184,134,11,.3); }
 .sev-critical { background: rgba(156,43,43,.15); color: #9c2b2b; border: 1px solid rgba(156,43,43,.35); }
+.status-pending   { background: rgba(184,134,11,.12); color: #b8860b; border: 1px solid rgba(184,134,11,.3); }
+.status-in_review { background: rgba(61,122,168,.15); color: #3d7aa8; border: 1px solid rgba(61,122,168,.35); }
+.status-approved  { background: rgba(95,122,74,.12);  color: #5f7a4a; border: 1px solid rgba(95,122,74,.3); }
+.status-rejected  { background: rgba(156,43,43,.15);  color: #9c2b2b; border: 1px solid rgba(156,43,43,.35); }
 
 .idp-stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .idp-stat { background: #1e1e28; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }

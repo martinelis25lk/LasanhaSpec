@@ -11,6 +11,12 @@ import "./ModelChronicPage.css";
 const sevClass: Record<string, string> = {
   LOW: "sev-low", MEDIUM: "sev-medium", HIGH: "sev-high", CRITICAL: "sev-critical",
 };
+const statusLabel: Record<string, string> = {
+  PENDING: "Pendente",
+  IN_REVIEW: "Em revisão",
+  APPROVED: "Aprovado",
+  REJECTED: "Rejeitado",
+};
 
 export default function ModelChronicPage() {
   const { id } = useParams<{ id: string }>();
@@ -46,7 +52,7 @@ export default function ModelChronicPage() {
   async function handleApprove(issueId: number) {
     setApprovingId(issueId);
     try { await approveIssue(issueId); load(); }
-    catch { alert("Erro ao aprovar."); }
+    catch (err: any) { alert(err?.response?.data?.message ?? "Erro ao aprovar."); }
     finally { setApprovingId(null); }
   }
 
@@ -54,7 +60,7 @@ export default function ModelChronicPage() {
     if (!confirm("Rejeitar este issue?")) return;
     setApprovingId(issueId);
     try { await rejectIssue(issueId); load(); }
-    catch { alert("Erro ao rejeitar."); }
+    catch (err: any) { alert(err?.response?.data?.message ?? "Erro ao rejeitar."); }
     finally { setApprovingId(null); }
   }
 
@@ -113,6 +119,7 @@ export default function ModelChronicPage() {
           {page.issues.map((issue) => {
             const total = (issue.usefulVotes ?? 0) + (issue.notUsefulVotes ?? 0);
             const pct = total > 0 ? Math.round((issue.usefulVotes / total) * 100) : 0;
+            const canModerate = isAdmin && (issue.status === "PENDING" || issue.status === "IN_REVIEW");
             return (
               <div key={issue.id} className="ic-card">
                 <div className="ic-top">
@@ -120,6 +127,11 @@ export default function ModelChronicPage() {
                   <h3 className="ic-title" onClick={() => navigate(`/chronic-issues/${issue.id}`)}>
                     {issue.title}
                   </h3>
+                  {issue.status && (
+                    <span className={`ic-sev status-${issue.status.toLowerCase()}`}>
+                      {statusLabel[issue.status] ?? issue.status}
+                    </span>
+                  )}
                 </div>
                 <p className="ic-desc">{issue.description}</p>
                 <div className="ic-meta">
@@ -152,7 +164,7 @@ export default function ModelChronicPage() {
                     </button>
                   </div>
                   <div className="ic-actions">
-                    {isAdmin && (
+                    {canModerate && (
                       <>
                         <button className="ic-approve-btn" onClick={() => handleApprove(issue.id)} disabled={approvingId === issue.id}>✓ Approve</button>
                         <button className="ic-reject-btn" onClick={() => handleReject(issue.id)} disabled={approvingId === issue.id}>✗ Reject</button>

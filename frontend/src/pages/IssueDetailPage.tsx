@@ -16,6 +16,12 @@ const complexityColor: Record<string, string> = {
 const complexityLabel: Record<string, string> = {
   DIY: "DIY", INTERMEDIATE: "Intermediate", PROFESSIONAL: "Professional",
 };
+const statusLabel: Record<string, string> = {
+  PENDING: "Pendente",
+  IN_REVIEW: "Em revisão",
+  APPROVED: "Aprovado",
+  REJECTED: "Rejeitado",
+};
 
 export default function IssueDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -77,6 +83,7 @@ export default function IssueDetailPage() {
   const card = detail.chronicIssueCardDTO;
   const total = (card.usefulVotes ?? 0) + (card.notUsefulVotes ?? 0);
   const pct = total > 0 ? Math.round((card.usefulVotes / total) * 100) : 0;
+  const canModerate = isAdmin && (card.status === "PENDING" || card.status === "IN_REVIEW");
 
   return (
     <div className="idp-page">
@@ -86,6 +93,11 @@ export default function IssueDetailPage() {
         <div className="idp-title-row">
           <span className={`idp-sev sev-${card.severity?.toLowerCase()}`}>{card.severity}</span>
           <h1>{card.title}</h1>
+          {card.status && (
+            <span className={`idp-sev status-${card.status.toLowerCase()}`}>
+              {statusLabel[card.status] ?? card.status}
+            </span>
+          )}
         </div>
         <div className="idp-stats-grid">
           <div className="idp-stat"><span className="idp-stat-label">Mileage Range</span>
@@ -177,10 +189,33 @@ export default function IssueDetailPage() {
             I experienced this issue
           </button>
         </div>
-        {isAdmin && (
+        {canModerate && (
           <div className="idp-admin-row">
-            <button className="idp-approve" onClick={async () => { setApproving(true); try { await approveIssue(issueId); load(); } catch { alert("Erro."); } finally { setApproving(false); } }} disabled={approving}>✓ Approve</button>
-            <button className="idp-reject" onClick={async () => { if (!confirm("Rejeitar?")) return; setApproving(true); try { await rejectIssue(issueId); load(); } catch { alert("Erro."); } finally { setApproving(false); } }} disabled={approving}>✗ Reject</button>
+            <button
+              className="idp-approve"
+              onClick={async () => {
+                setApproving(true);
+                try { await approveIssue(issueId); load(); }
+                catch (err: any) { alert(err?.response?.data?.message ?? "Erro ao aprovar."); }
+                finally { setApproving(false); }
+              }}
+              disabled={approving}
+            >
+              ✓ Approve
+            </button>
+            <button
+              className="idp-reject"
+              onClick={async () => {
+                if (!confirm("Rejeitar?")) return;
+                setApproving(true);
+                try { await rejectIssue(issueId); load(); }
+                catch (err: any) { alert(err?.response?.data?.message ?? "Erro ao rejeitar."); }
+                finally { setApproving(false); }
+              }}
+              disabled={approving}
+            >
+              ✗ Reject
+            </button>
           </div>
         )}
       </div>
