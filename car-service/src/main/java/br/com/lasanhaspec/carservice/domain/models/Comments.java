@@ -11,7 +11,7 @@ public class Comments {
     private Long id;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name = "chronic_issue_id")
+    @JoinColumn(name = "issue_id")
     private ChronicIssue chronicIssue;
 
     @ManyToOne(optional = false)
