@@ -58,8 +58,7 @@ public class ChronicIssueDTO {
 
 
 
-    @NotNull
-    @Positive
+    // O usuário vem do token (Authentication); este campo é ignorado pelo service.
     private Long createdByUserId;
 
     private List<String> symptoms;
