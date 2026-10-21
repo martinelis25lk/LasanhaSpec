@@ -45,6 +45,7 @@ class UserVehicleAuthorizationTest {
     private UserVehicleService userVehicleService;
 
     private User regularUser;
+    private User adminUser;
 
     private static final String VALID_VEHICLE_PAYLOAD = """
             {
@@ -64,7 +65,14 @@ class UserVehicleAuthorizationTest {
         regularUser.setUsername("piloto123");
         regularUser.setRole(Role.ROLE_USER);
 
+        adminUser = new User();
+        adminUser.setId(2L);
+        adminUser.setEmail("admin@test.com");
+        adminUser.setUsername("admin123");
+        adminUser.setRole(Role.ROLE_ADMIN);
+
         when(userDetailsService.loadUserByUsername("user@test.com")).thenReturn(regularUser);
+        when(userDetailsService.loadUserByUsername("admin@test.com")).thenReturn(adminUser);
     }
 
     private String tokenFor(User user) {
@@ -90,6 +98,24 @@ class UserVehicleAuthorizationTest {
                         .header("Authorization", "Bearer " + tokenFor(regularUser))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_VEHICLE_PAYLOAD))
+                .andExpect(status().isOk());
+    }
+
+    // -------- GET /user-vehicles (somente ROLE_ADMIN) --------
+
+    @Test
+    void regularUserCannotListAllVehicles() throws Exception {
+        mockMvc.perform(get("/user-vehicles")
+                        .header("Authorization", "Bearer " + tokenFor(regularUser)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminCanListAllVehicles() throws Exception {
+        when(userVehicleService.getUserVehicles()).thenReturn(List.of());
+
+        mockMvc.perform(get("/user-vehicles")
+                        .header("Authorization", "Bearer " + tokenFor(adminUser)))
                 .andExpect(status().isOk());
     }
 

@@ -1,11 +1,20 @@
 package br.com.lasanhaspec.carservice.service;
 
+import br.com.lasanhaspec.carservice.domain.enums.IssueSeverity;
+import br.com.lasanhaspec.carservice.domain.enums.IssueStatus;
+import br.com.lasanhaspec.carservice.domain.enums.Role;
+import br.com.lasanhaspec.carservice.domain.models.ChronicIssue;
 import br.com.lasanhaspec.carservice.domain.models.User;
 import br.com.lasanhaspec.carservice.domain.models.VehicleCatalogModel;
+import br.com.lasanhaspec.carservice.dto.ChronicIssueCardDTO;
 import br.com.lasanhaspec.carservice.dto.ChronicIssueDTO;
+import br.com.lasanhaspec.carservice.dto.ChronicIssueDetailDTO;
+import br.com.lasanhaspec.carservice.exception.BusinessException;
 import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
 import br.com.lasanhaspec.carservice.repository.ChronicIssueRepository;
+import br.com.lasanhaspec.carservice.repository.IssueOccurrenceRepository;
 import br.com.lasanhaspec.carservice.repository.UserRepository;
+import br.com.lasanhaspec.carservice.repository.UserVehicleRepository;
 import br.com.lasanhaspec.carservice.repository.VehicleCatalogRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,8 +22,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
@@ -30,11 +42,28 @@ public class ChronicIssueServiceTest {
     private VehicleCatalogRepository vehicleCatalogModelRepository;
 
     @Mock
+    private IssueOccurrenceRepository issueOccurrenceRepository;
+
+    @Mock
+    private UserVehicleRepository userVehicleRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     @InjectMocks
     private ChronicIssueService chronicIssueService;
 
+
+    private ChronicIssue buildIssue(Long id, IssueStatus status, Long createdByUserId) {
+        ChronicIssue issue = new ChronicIssue();
+        issue.setId(id);
+        issue.setTitle("Falha na bomba de alta");
+        issue.setDescription("Descricao detalhada da falha");
+        issue.setSeverity(IssueSeverity.HIGH);
+        issue.setStatus(status);
+        issue.setCreatedByUserId(createdByUserId);
+        return issue;
+    }
 
 
     @Test
@@ -63,7 +92,6 @@ public class ChronicIssueServiceTest {
     }
 
 
-
     @Test
     void shouldThrowWhenUserDoesNotExist() {
         String email = "missing@test.com";
@@ -84,5 +112,192 @@ public class ChronicIssueServiceTest {
     }
 
 
+    // -------- listAll visibility tests --------
+
+    @Test
+    void listAllShouldIgnoreStatusAndReturnOnlyApprovedForRegularUser() {
+        String email = "user@test.com";
+        User regularUser = new User();
+        regularUser.setId(1L);
+        regularUser.setEmail(email);
+        regularUser.setRole(Role.ROLE_USER);
+
+        ChronicIssue approvedIssue = buildIssue(10L, IssueStatus.APPROVED, 2L);
+
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(regularUser));
+        when(chronicIssueRepository.findByStatus(IssueStatus.APPROVED))
+                .thenReturn(List.of(approvedIssue));
+
+        List<ChronicIssueCardDTO> result = chronicIssueService.listAll("PENDING", email);
+
+        assertEquals(1, result.size());
+        assertEquals("APPROVED", result.get(0).getStatus());
+        verify(chronicIssueRepository).findByStatus(IssueStatus.APPROVED);
+        verify(chronicIssueRepository, never()).findByStatus(IssueStatus.PENDING);
+        verify(chronicIssueRepository, never()).findAll();
+    }
+
+    @Test
+    void listAllShouldRespectStatusForAdmin() {
+        String email = "admin@test.com";
+        User admin = new User();
+        admin.setId(99L);
+        admin.setEmail(email);
+        admin.setRole(Role.ROLE_ADMIN);
+
+        ChronicIssue pendingIssue = buildIssue(11L, IssueStatus.PENDING, 2L);
+        ChronicIssue rejectedIssue = buildIssue(12L, IssueStatus.REJECTED, 3L);
+
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(admin));
+        when(chronicIssueRepository.findByStatus(IssueStatus.PENDING))
+                .thenReturn(List.of(pendingIssue));
+        when(chronicIssueRepository.findAll())
+                .thenReturn(List.of(pendingIssue, rejectedIssue));
+
+        List<ChronicIssueCardDTO> filteredResult = chronicIssueService.listAll("PENDING", email);
+        assertEquals(1, filteredResult.size());
+        assertEquals("PENDING", filteredResult.get(0).getStatus());
+        verify(chronicIssueRepository).findByStatus(IssueStatus.PENDING);
+
+        List<ChronicIssueCardDTO> unfilteredResult = chronicIssueService.listAll(null, email);
+        assertEquals(2, unfilteredResult.size());
+        verify(chronicIssueRepository).findAll();
+    }
+
+
+    // -------- getIssueDetail visibility tests --------
+
+    @Test
+    void getIssueDetailShouldThrowNotFoundWhenRegularUserAccessesPendingOrRejectedIssueOfAnotherUser() {
+        String email = "userA@test.com";
+        User userA = new User();
+        userA.setId(1L);
+        userA.setEmail(email);
+        userA.setRole(Role.ROLE_USER);
+
+        ChronicIssue pendingIssueByUserB = buildIssue(20L, IssueStatus.PENDING, 2L);
+        ChronicIssue rejectedIssueByUserB = buildIssue(21L, IssueStatus.REJECTED, 2L);
+
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(userA));
+        when(chronicIssueRepository.findById(20L)).thenReturn(Optional.of(pendingIssueByUserB));
+        when(chronicIssueRepository.findById(21L)).thenReturn(Optional.of(rejectedIssueByUserB));
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> chronicIssueService.getIssueDetail(20L, email)
+        );
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> chronicIssueService.getIssueDetail(21L, email)
+        );
+    }
+
+    @Test
+    void getIssueDetailShouldAllowAuthorAndAdminToViewNonApprovedIssues() {
+        String authorEmail = "author@test.com";
+        User author = new User();
+        author.setId(2L);
+        author.setEmail(authorEmail);
+        author.setRole(Role.ROLE_USER);
+
+        String adminEmail = "admin@test.com";
+        User admin = new User();
+        admin.setId(99L);
+        admin.setEmail(adminEmail);
+        admin.setRole(Role.ROLE_ADMIN);
+
+        ChronicIssue pendingIssue = buildIssue(20L, IssueStatus.PENDING, 2L);
+        ChronicIssue rejectedIssue = buildIssue(21L, IssueStatus.REJECTED, 2L);
+
+        when(userRepository.findByEmail(authorEmail)).thenReturn(Optional.of(author));
+        when(userRepository.findByEmail(adminEmail)).thenReturn(Optional.of(admin));
+        when(chronicIssueRepository.findById(20L)).thenReturn(Optional.of(pendingIssue));
+        when(chronicIssueRepository.findById(21L)).thenReturn(Optional.of(rejectedIssue));
+        when(issueOccurrenceRepository.findByChronicIssueId(anyLong())).thenReturn(List.of());
+
+        ChronicIssueDetailDTO authorView = chronicIssueService.getIssueDetail(20L, authorEmail);
+        assertNotNull(authorView);
+        assertEquals(20L, authorView.getChronicIssueCardDTO().getId());
+
+        ChronicIssueDetailDTO adminPendingView = chronicIssueService.getIssueDetail(20L, adminEmail);
+        assertNotNull(adminPendingView);
+        assertEquals("PENDING", adminPendingView.getChronicIssueCardDTO().getStatus());
+
+        ChronicIssueDetailDTO adminRejectedView = chronicIssueService.getIssueDetail(21L, adminEmail);
+        assertNotNull(adminRejectedView);
+        assertEquals("REJECTED", adminRejectedView.getChronicIssueCardDTO().getStatus());
+    }
+
+
+    // -------- validateRanges tests (createIssue and updateChronicIssue) --------
+
+    @Test
+    void createIssueShouldRejectInvalidMillageAndCostRanges() {
+        String email = "user@test.com";
+        User user = new User();
+        user.setId(1L);
+        user.setEmail(email);
+        user.setRole(Role.ROLE_USER);
+
+        VehicleCatalogModel model = new VehicleCatalogModel();
+        model.setId(10L);
+
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+        when(vehicleCatalogModelRepository.findById(10L)).thenReturn(Optional.of(model));
+        when(userVehicleRepository.existsByUserIdAndVehicleCatalogModelId(1L, 10L)).thenReturn(true);
+
+        ChronicIssueDTO invalidMillageDto = new ChronicIssueDTO();
+        invalidMillageDto.setVehicleCatalogModelId(10L);
+        invalidMillageDto.setMillageMin(100000);
+        invalidMillageDto.setMillageMax(50000);
+
+        assertThrows(
+                BusinessException.class,
+                () -> chronicIssueService.createIssue(invalidMillageDto, email)
+        );
+
+        ChronicIssueDTO invalidCostDto = new ChronicIssueDTO();
+        invalidCostDto.setVehicleCatalogModelId(10L);
+        invalidCostDto.setMillageMin(50000);
+        invalidCostDto.setMillageMax(100000);
+        invalidCostDto.setCostMin(5000);
+        invalidCostDto.setCostMax(1000);
+
+        assertThrows(
+                BusinessException.class,
+                () -> chronicIssueService.createIssue(invalidCostDto, email)
+        );
+
+        verify(chronicIssueRepository, never()).save(any());
+    }
+
+    @Test
+    void updateChronicIssueShouldRejectInvalidMillageAndCostRanges() {
+        ChronicIssue existingIssue = buildIssue(1L, IssueStatus.APPROVED, 1L);
+        when(chronicIssueRepository.findById(1L)).thenReturn(Optional.of(existingIssue));
+
+        ChronicIssueDTO invalidMillageDto = new ChronicIssueDTO();
+        invalidMillageDto.setMillageMin(80000);
+        invalidMillageDto.setMillageMax(40000);
+
+        assertThrows(
+                BusinessException.class,
+                () -> chronicIssueService.updateChronicIssue(1L, invalidMillageDto)
+        );
+
+        ChronicIssueDTO invalidCostDto = new ChronicIssueDTO();
+        invalidCostDto.setMillageMin(40000);
+        invalidCostDto.setMillageMax(80000);
+        invalidCostDto.setCostMin(3000);
+        invalidCostDto.setCostMax(1500);
+
+        assertThrows(
+                BusinessException.class,
+                () -> chronicIssueService.updateChronicIssue(1L, invalidCostDto)
+        );
+
+        verify(chronicIssueRepository, never()).save(any());
+    }
 
 }

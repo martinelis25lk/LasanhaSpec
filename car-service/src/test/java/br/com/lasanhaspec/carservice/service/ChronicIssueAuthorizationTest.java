@@ -1,10 +1,12 @@
 package br.com.lasanhaspec.carservice.config;
 
 import br.com.lasanhaspec.carservice.controller.ChronicIssueController;
+import br.com.lasanhaspec.carservice.controller.IssueVoteController;
 import br.com.lasanhaspec.carservice.domain.enums.Role;
 import br.com.lasanhaspec.carservice.domain.models.User;
 import br.com.lasanhaspec.carservice.filter.JwtAuthFilter;
 import br.com.lasanhaspec.carservice.service.ChronicIssueService;
+import br.com.lasanhaspec.carservice.service.IssueVoteService;
 import br.com.lasanhaspec.carservice.service.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // Roda a cadeia real de Spring Security (JwtAuthFilter + SecurityConfig).
 // Sem "addFilters = false" de propósito: é isso que valida as regras de
 // autorização de verdade, não só o comportamento do service.
-@WebMvcTest(controllers = ChronicIssueController.class)
+@WebMvcTest(controllers = {ChronicIssueController.class, IssueVoteController.class})
 @Import({SecurityConfig.class, JwtAuthFilter.class, JwtService.class})
 @TestPropertySource(properties = {
         "jwt.secret=dGVzdC1zZWNyZXQta2V5LXRlc3Qtc2VjcmV0LWtleS10ZXN0LXNlY3JldC1rZXk=",
@@ -43,6 +45,9 @@ class ChronicIssueAuthorizationTest {
 
     @MockBean
     private ChronicIssueService chronicIssueService;
+
+    @MockBean
+    private IssueVoteService issueVoteService;
 
     private User regularUser;
     private User adminUser;
@@ -86,6 +91,7 @@ class ChronicIssueAuthorizationTest {
         mockMvc.perform(delete("/chronic-issues/1"))
                 .andExpect(status().isForbidden());
     }
+
     @Test
     void regularUserCannotUpdateChronicIssue() throws Exception {
         mockMvc.perform(put("/chronic-issues/1")
@@ -93,6 +99,46 @@ class ChronicIssueAuthorizationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminUpdateIssueWithNullSeverityReturnsBadRequest() throws Exception {
+        String invalidPayload = """
+                {
+                  "vehicleCatalogModelId": 1,
+                  "title": "Problema valido com mais de cinco letras",
+                  "description": "Descricao valida com mais de vinte caracteres para passar",
+                  "severity": null,
+                  "category": "ENGINE",
+                  "affectedEngines": "2.0 TSI",
+                  "affectedYears": "2014-2018",
+                  "repairComplexity": "MEDIUM"
+                }
+                """;
+
+        mockMvc.perform(put("/chronic-issues/1")
+                        .header("Authorization", "Bearer " + tokenFor(adminUser))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidPayload))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void voteWithNullVoteTypeReturnsBadRequest() throws Exception {
+        mockMvc.perform(post("/chronic-issues/1/vote")
+                        .header("Authorization", "Bearer " + tokenFor(regularUser))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"voteType\": null}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reportOccurrenceWithInvalidDtoReturnsBadRequest() throws Exception {
+        mockMvc.perform(post("/chronic-issues/1/occurrence")
+                        .header("Authorization", "Bearer " + tokenFor(regularUser))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vehicleId\": null, \"millageAtOccurrence\": -10}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
