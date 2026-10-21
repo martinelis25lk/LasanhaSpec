@@ -7,7 +7,6 @@ import br.com.lasanhaspec.carservice.dto.*;
 import br.com.lasanhaspec.carservice.exception.BusinessException;
 import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
 import br.com.lasanhaspec.carservice.repository.*;
-import org.springframework.security.access.method.*;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -72,6 +71,9 @@ public class ChronicIssueService {
         if (!userHasThisModel && !isAdmin) {
             throw new BusinessException("You must have this vehicle model in your garage to create a chronic issue");
         }
+
+        validateRanges(chronicIssueDTO);
+
         //cria a entidade nova
 
         log.info("User {} created chronic issue '{}' for vehicle model {}",
@@ -106,6 +108,8 @@ public class ChronicIssueService {
     public ChronicIssueDetailDTO updateChronicIssue(Long id, ChronicIssueDTO  dto){
         ChronicIssue chronicIssue = chronicIssueRepository.findById(id)
                 .orElseThrow(()-> new ResourceNotFoundException("chronic issue not found"));
+
+        validateRanges(dto);
 
         chronicIssue.setTitle(dto.getTitle());
         chronicIssue.setDescription(dto.getDescription());
@@ -230,10 +234,21 @@ public class ChronicIssueService {
 
 
     // detalhe de um cronico em especifico
-    public ChronicIssueDetailDTO getIssueDetail(Long issueId) {
+    public ChronicIssueDetailDTO getIssueDetail(Long issueId, String email) {
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         ChronicIssue chronicIssue = chronicIssueRepository.findById(issueId)
                 .orElseThrow(() -> new ResourceNotFoundException("chronic issue not found"));
+
+        if (chronicIssue.getStatus() != IssueStatus.APPROVED) {
+            boolean isAdmin = user.getRole() == Role.ROLE_ADMIN;
+            boolean isAuthor = Objects.equals(chronicIssue.getCreatedByUserId(), user.getId());
+            if (!isAdmin && !isAuthor) {
+                throw new ResourceNotFoundException("chronic issue not found");
+            }
+        }
 
         //  1. mapear para card
         ChronicIssueCardDTO cardDTO = mapToCardDTO(chronicIssue);
@@ -326,7 +341,19 @@ public class ChronicIssueService {
     }
 
 
-    public List<ChronicIssueCardDTO> listAll(String status) {
+    public List<ChronicIssueCardDTO> listAll(String status, String email) {
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        boolean isAdmin = user.getRole() == Role.ROLE_ADMIN;
+
+        if (!isAdmin) {
+            return chronicIssueRepository.findByStatus(IssueStatus.APPROVED)
+                    .stream()
+                    .map(this::mapToCardDTO)
+                    .toList();
+        }
 
         List<ChronicIssue> issues;
 
@@ -368,13 +395,20 @@ public class ChronicIssueService {
 
 
     //registrar ocorrencia
-    public void reportOccurrence(Long issueId, ReportOccurrenceRequestDTO dto) {
+    public void reportOccurrence(Long issueId, ReportOccurrenceRequestDTO dto, String email) {
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         ChronicIssue issue = chronicIssueRepository.findById(issueId)
                 .orElseThrow(() -> new ResourceNotFoundException("Issue not found"));
 
         UserVehicle vehicle = userVehicleRepository.findById(dto.getVehicleId())
                 .orElseThrow(() -> new ResourceNotFoundException("vehicle not found"));
+
+        if (!Objects.equals(vehicle.getUserId(), user.getId())) {
+            throw new ResourceNotFoundException("vehicle not found");
+        }
 
         if (!vehicle.getVehicleCatalogModel().getId()
                 .equals(issue.getVehicleCatalogModel().getId())) {
@@ -396,6 +430,17 @@ public class ChronicIssueService {
 
         issue.setOccurrences(issue.getOccurrences() + 1);
         chronicIssueRepository.save(issue);
+    }
+
+    private void validateRanges(ChronicIssueDTO dto) {
+        if (dto.getMillageMin() != null && dto.getMillageMax() != null
+                && dto.getMillageMin() > dto.getMillageMax()) {
+            throw new BusinessException("millageMin cannot be greater than millageMax");
+        }
+        if (dto.getCostMin() != null && dto.getCostMax() != null
+                && dto.getCostMin() > dto.getCostMax()) {
+            throw new BusinessException("costMin cannot be greater than costMax");
+        }
     }
 
 

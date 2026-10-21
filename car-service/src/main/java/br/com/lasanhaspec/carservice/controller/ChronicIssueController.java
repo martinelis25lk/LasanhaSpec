@@ -24,9 +24,11 @@ public class ChronicIssueController {
     // LISTAR TODOS
     @GetMapping
     public ResponseEntity<List<ChronicIssueCardDTO>> listAll(
-            @RequestParam(required = false) String status
+            @RequestParam(required = false) String status,
+            Authentication authentication
     ){
-        return ResponseEntity.ok(chronicIssueService.listAll(status));
+        String email = authentication.getName();
+        return ResponseEntity.ok(chronicIssueService.listAll(status, email));
     }
 
     // MODELOS COM ISSUES
@@ -43,17 +45,23 @@ public class ChronicIssueController {
 
     // DETALHE DO ISSUE
     @GetMapping("/{id:\\d+}")
-    public ResponseEntity<ChronicIssueDetailDTO> getIssueDetail(@PathVariable Long id){
-        return ResponseEntity.ok(chronicIssueService.getIssueDetail(id));
+    public ResponseEntity<ChronicIssueDetailDTO> getIssueDetail(
+            @PathVariable Long id,
+            Authentication authentication
+    ){
+        String email = authentication.getName();
+        return ResponseEntity.ok(chronicIssueService.getIssueDetail(id, email));
     }
 
     // REPORTAR OCORRÊNCIA
     @PostMapping("/{issueId}/occurrence")
     public ResponseEntity<Void> reportOccurrence(
             @PathVariable Long issueId,
-            @RequestBody ReportOccurrenceRequestDTO dto
+            @Valid @RequestBody ReportOccurrenceRequestDTO dto,
+            Authentication authentication
     ) {
-        chronicIssueService.reportOccurrence(issueId, dto);
+        String email = authentication.getName();
+        chronicIssueService.reportOccurrence(issueId, dto, email);
         return ResponseEntity.ok().build();
     }
 
@@ -72,7 +80,7 @@ public class ChronicIssueController {
     @PutMapping("/{id}")
     public ResponseEntity<ChronicIssueDetailDTO> updateIssue(
             @PathVariable Long id,
-            @RequestBody ChronicIssueDTO dto
+            @Valid @RequestBody ChronicIssueDTO dto
     ){
         return ResponseEntity.ok(chronicIssueService.updateChronicIssue(id, dto));
     }

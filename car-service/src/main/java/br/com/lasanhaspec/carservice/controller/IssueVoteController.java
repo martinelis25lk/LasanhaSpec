@@ -19,9 +19,8 @@ public class IssueVoteController {
 
     @PostMapping("/{issueId}/vote")
     public ResponseEntity<Void> vote(
-            @Valid
             @PathVariable Long issueId,
-            @RequestBody IssueVoteRequestDTO dto,
+            @Valid @RequestBody IssueVoteRequestDTO dto,
             Authentication authentication
     ) {
 

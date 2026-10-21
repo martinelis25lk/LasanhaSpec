@@ -241,47 +241,12 @@ public class UserVehicleService {
                 .toList();
     }
 
-
-    public VehicleCardDTO getVehicleById(Long id) {
-        return userVehicleRepository.findById(id)
-                .map(VehicleCardMapper::toDTO)
-                .orElseThrow(()-> new ResourceNotFoundException("vehicle not found"));
-    }
-
-
-
-    public VehicleCardDTO udpateVehicle(Long id, CreateUserVehicleDTO dto){
-
-        //verifica se o veiculo existe
-        UserVehicle vehicle = userVehicleRepository.findById(id)
-                .orElseThrow(()-> new ResourceNotFoundException("vehicle not found"));
-
-        vehicle.setNickname(dto.getNickName());
-        vehicle.setCurrentHorsePower(dto.getCurrentHorsePower());
-        vehicle.setCurrentWeight(dto.getCurrentWeight());
-        vehicle.setCurrentTorque(dto.getCurrentTorque());
-
-        userVehicleRepository.save(vehicle);
-
-        return VehicleCardMapper.toDTO(vehicle);
-
-    }
-
     public List<VehicleImageDTO> getVehicleImages(Long vehicleId, String email) {
         getOwnedVehicle(vehicleId, email);
 
         return vehicleImageRepository.findByUserVehicleId(vehicleId).stream()
                 .map(img -> new VehicleImageDTO(img.getId(), img.getImageUrl(), img.getPrimaryImage()))
                 .toList();
-    }
-
-
-    public void deleteVehicle(Long id){
-        UserVehicle vehicle = userVehicleRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("vehicle not found"));
-
-        userVehicleRepository.delete(vehicle);
-
     }
 
 
@@ -361,4 +326,3 @@ public class UserVehicleService {
 
 
 }
-

@@ -67,6 +67,7 @@ public class SecurityConfig {
 
                         .requestMatchers(HttpMethod.PUT, "/chronic-issues/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/chronic-issues/**").hasAuthority("ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/user-vehicles").hasAuthority("ROLE_ADMIN")
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
@@ -93,7 +94,3 @@ public class SecurityConfig {
 
 
 }
-
-
-
-

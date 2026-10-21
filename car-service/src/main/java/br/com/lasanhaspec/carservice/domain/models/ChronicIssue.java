@@ -245,6 +245,10 @@ public class ChronicIssue {
 
 
 
+    public Long getCreatedByUserId() {
+        return createdByUserId;
+    }
+
     public void setCreatedByUserId(Long createdByUserId) {
         this.createdByUserId = createdByUserId;
     }

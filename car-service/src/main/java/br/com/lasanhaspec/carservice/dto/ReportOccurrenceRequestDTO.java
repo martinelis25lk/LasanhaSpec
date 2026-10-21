@@ -1,11 +1,17 @@
 package br.com.lasanhaspec.carservice.dto;
 
-import java.math.BigDecimal;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 
 public class ReportOccurrenceRequestDTO {
 
+    @NotNull(message = "vehicleId is required")
     private Long vehicleId;
+
+    @NotNull(message = "millageAtOccurrence is required")
+    @PositiveOrZero(message = "millageAtOccurrence must be zero or positive")
     private Double millageAtOccurrence;
+
     private Double repairCost;
     private String description;
 
