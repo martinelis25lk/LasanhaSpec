@@ -10,7 +10,8 @@ import br.com.lasanhaspec.carservice.dto.VehicleCardDTO;
 import br.com.lasanhaspec.carservice.dto.VehicleImageDTO;
 import br.com.lasanhaspec.carservice.exception.BusinessException;
 import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
-import br.com.lasanhaspec.carservice.infrastructure.storage.S3StorageService;
+import br.com.lasanhaspec.carservice.infrastructure.storage.StorageService;
+import br.com.lasanhaspec.carservice.infrastructure.storage.UploadResult;
 import br.com.lasanhaspec.carservice.mappers.VehicleCardMapper;
 import br.com.lasanhaspec.carservice.repository.UserRepository;
 import br.com.lasanhaspec.carservice.repository.UserVehicleRepository;
@@ -33,7 +34,7 @@ public class UserVehicleService {
 
     private final UserVehicleRepository userVehicleRepository;
     private final VehicleImageRepository vehicleImageRepository;
-    private final S3StorageService storageService;
+    private final StorageService storageService;
     private final VehicleCatalogRepository vehicleCatalogRepository;
     private final UserRepository userRepository;
     private static final Logger log = LoggerFactory.getLogger(UserVehicleService.class);
@@ -42,7 +43,7 @@ public class UserVehicleService {
 
     public UserVehicleService(
             UserVehicleRepository userVehicleRepository,
-            S3StorageService storageService,
+            StorageService storageService,
             VehicleCatalogRepository vehicleCatalogRepository,
             VehicleImageRepository vehicleImageRepository,
             UserRepository userRepository
@@ -97,7 +98,7 @@ public class UserVehicleService {
 
 
 
-        S3StorageService.UploadResult result = storageService.uploadFile(file);
+        UploadResult result = storageService.uploadFile(file);
 
         VehicleImage image = new VehicleImage();
         image.setUserVehicle(vehicle);

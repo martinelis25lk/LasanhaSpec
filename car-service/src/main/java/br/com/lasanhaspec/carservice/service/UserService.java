@@ -3,7 +3,8 @@ package br.com.lasanhaspec.carservice.service;
 
 import br.com.lasanhaspec.carservice.domain.models.User;
 import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
-import br.com.lasanhaspec.carservice.infrastructure.storage.S3StorageService;
+import br.com.lasanhaspec.carservice.infrastructure.storage.StorageService;
+import br.com.lasanhaspec.carservice.infrastructure.storage.UploadResult;
 import br.com.lasanhaspec.carservice.repository.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -19,13 +20,13 @@ public class UserService implements UserDetailsService{
 
 
     private final UserRepository userRepository;
-    private final S3StorageService storageService;
+    private final StorageService storageService;
 
     private static final long MAX_SIZE = 5 * 1024 * 1024;
 
     public UserService(
             UserRepository userRepository,
-            S3StorageService storageService
+            StorageService storageService
     ){
         this.userRepository = userRepository;
         this.storageService = storageService;
@@ -50,7 +51,7 @@ public class UserService implements UserDetailsService{
             storageService.deleteFile(user.getProfileImageS3Key());
         }
 
-        S3StorageService.UploadResult result = storageService.uploadFile(file);
+        UploadResult result = storageService.uploadFile(file);
 
         user.setProfileImageUrl(result.getUrl());
         user.setProfileImageS3Key(result.getKey());

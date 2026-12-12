@@ -2,7 +2,8 @@ package br.com.lasanhaspec.carservice.service;
 
 import br.com.lasanhaspec.carservice.domain.models.User;
 import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
-import br.com.lasanhaspec.carservice.infrastructure.storage.S3StorageService;
+import br.com.lasanhaspec.carservice.infrastructure.storage.StorageService;
+import br.com.lasanhaspec.carservice.infrastructure.storage.UploadResult;
 import br.com.lasanhaspec.carservice.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +27,7 @@ class UserServiceTest {
     private UserRepository userRepository;
 
     @Mock
-    private S3StorageService storageService;
+    private StorageService storageService;
 
     @InjectMocks
     private UserService userService;
@@ -64,8 +65,8 @@ class UserServiceTest {
         MultipartFile file = new MockMultipartFile(
                 "file", "avatar.png", "image/png", "conteudo-fake".getBytes());
 
-        S3StorageService.UploadResult uploadResult =
-                new S3StorageService.UploadResult("https://s3/avatar.png", "key123");
+        UploadResult uploadResult =
+                new UploadResult("https://s3/avatar.png", "key123");
 
         when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(user));
         when(storageService.uploadFile(file)).thenReturn(uploadResult);
@@ -87,8 +88,8 @@ class UserServiceTest {
         MultipartFile file = new MockMultipartFile(
                 "file", "avatar.png", "image/png", "conteudo-fake".getBytes());
 
-        S3StorageService.UploadResult uploadResult =
-                new S3StorageService.UploadResult("https://s3/new.png", "new-key");
+        UploadResult uploadResult =
+                new UploadResult("https://s3/new.png", "new-key");
 
         when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(user));
         when(storageService.uploadFile(file)).thenReturn(uploadResult);

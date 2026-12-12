@@ -5,7 +5,7 @@ import br.com.lasanhaspec.carservice.repository.UserRepository;
 import br.com.lasanhaspec.carservice.repository.UserVehicleRepository;
 import br.com.lasanhaspec.carservice.repository.VehicleCatalogRepository;
 import br.com.lasanhaspec.carservice.repository.VehicleImageRepository;
-import br.com.lasanhaspec.carservice.infrastructure.storage.S3StorageService;
+import br.com.lasanhaspec.carservice.infrastructure.storage.StorageService;
 import br.com.lasanhaspec.carservice.domain.models.UserVehicle;
 import br.com.lasanhaspec.carservice.domain.models.User;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +27,7 @@ class UserVehicleServiceTest {
 
     @Mock private UserVehicleRepository userVehicleRepository;
     @Mock private VehicleImageRepository vehicleImageRepository;
-    @Mock private S3StorageService storageService;
+    @Mock private StorageService storageService;
     @Mock private VehicleCatalogRepository vehicleCatalogRepository;
     @Mock private UserRepository userRepository;
 

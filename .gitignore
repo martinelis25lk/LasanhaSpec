@@ -44,3 +44,6 @@ replay_pid*
 # Node / Frontend (se houver)
 node_modules/
 dist/
+
+# Uploads locais (profile local)
+uploads/
