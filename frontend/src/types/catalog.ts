@@ -73,3 +73,48 @@ export interface CatalogVehicleForm {
   fipeModelCode: string;
   fipeYearCode: string;
 }
+
+export interface VehicleSummary {
+  id: number;
+  brand: string;
+  model: string;
+  year: number;
+  engineCode?: string | null;
+  aspirationType?: string | null;
+}
+
+export interface TechnicalSpecs {
+  factoryHorsepower?: number | null;
+  factoryTorque?: number | null;
+  aspirationType?: string | null;
+  cylinderCount?: number | null;
+  topSpeed?: number | null;
+  fuelType?: string | null;
+  transmissionType?: string | null;
+  gearCount?: number | null;
+}
+
+export interface CommunitySetupItem {
+  id?: number | null;
+  usage?: string | null;
+  engineStage?: string | null;
+  targetHorsePower?: number | null;
+  targetTorque?: number | null;
+  reliability?: string | null;
+  targetAspirationType?: string | null;
+}
+
+export interface VehiclePageData {
+  vehicle: VehicleSummary;
+  technicalSpecs: TechnicalSpecs;
+  communitySetups: CommunitySetupItem[];
+  fipePrice?: string | null;
+  fipeReferenceMonth?: string | null;
+  fipeCode?: string | null;
+}
+
+export interface FipeHistoryPoint {
+  referenceMonth: string;
+  price: number;
+  fetchedAt: string;
+}

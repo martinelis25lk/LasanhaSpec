@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import GaragePage from "../pages/GaragePage";
 import VehiclePage from "../pages/VehiclePage";
 import LoginPage from "../pages/LoginPage";
@@ -10,6 +10,7 @@ import ProfilePage from "../pages/ProfilePage";
 import DashboardPage from "../pages/DashboardPage";
 import AccountSettingsPage from "../pages/AccountSettingsPage";
 import CatalogPage from "../pages/CatalogPage";
+import CatalogModelPage from "../pages/CatalogModelPage";
 import ChronicIssuesPage from "../pages/ChronicIssuesPage";
 import ModelChronicPage from "../pages/ModelChronicPage";
 import IssueDetailPage from "../pages/IssueDetailPage";
@@ -39,10 +40,13 @@ export function AppRouter() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/account/settings" element={<AccountSettingsPage />} />
             <Route path="/catalog/brands" element={<BrandCarouselPage />} />
+            <Route path="/catalog/model/:id" element={<CatalogModelPage />} />
             <Route path="/catalog/:brand" element={<CatalogPage />} />
             <Route path="/menu" element={<MenuPage />} />
           </Route>
         </Route>
+
+        <Route path="*" element={<Navigate to="/feed" replace />} />
       </Routes>
     </BrowserRouter>
   );

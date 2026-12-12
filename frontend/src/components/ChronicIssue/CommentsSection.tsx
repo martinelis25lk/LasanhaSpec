@@ -19,7 +19,6 @@ function timeAgo(iso: string): string {
 interface CommentItemProps {
   comment: Comment;
   issueId: number;
-  currentUserEmail?: string;
   isAdmin: boolean;
   onReplySubmit: (parentId: number, content: string) => Promise<void>;
   onDelete: (commentId: number) => Promise<void>;
@@ -28,13 +27,13 @@ interface CommentItemProps {
 
 
 function CommentItem({
-  comment, issueId, currentUserEmail, isAdmin, onReplySubmit, onDelete, depth = 0 ,
+  comment, issueId, isAdmin, onReplySubmit, onDelete, depth = 0 ,
 }: CommentItemProps) {
   const [showReplyBox, setShowReplyBox] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
 
-  const canDelete = isAdmin || comment.authorEmail === currentUserEmail;
+  const canDelete = isAdmin || Boolean(comment.canDelete);
 
   async function handleReply() {
     if (!replyText.trim()) return;
@@ -104,7 +103,6 @@ function CommentItem({
               key={reply.id}
               comment={reply}
               issueId={issueId}
-              currentUserEmail={currentUserEmail}
               isAdmin={isAdmin}
               onReplySubmit={onReplySubmit}
               onDelete={onDelete}
@@ -191,7 +189,6 @@ export default function CommentSection({ issueId }: { issueId: number }) {
               key={c.id}
               comment={c}
               issueId={issueId}
-              currentUserEmail={user?.email}
               isAdmin={isAdmin}
               onReplySubmit={handleReplySubmit}
               onDelete={handleDelete}

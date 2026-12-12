@@ -5,7 +5,7 @@ export interface Comment {
   authorId: number;
   authorName: string;
   authorUsername: string;
-  authorEmail: string;
+  canDelete?: boolean;
   content: string;
   createdAt: string;
   ownsVehicle: boolean;

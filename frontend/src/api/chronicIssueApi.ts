@@ -16,6 +16,8 @@ export interface ChronicIssueCard {
   description: string;
   severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
   status?: "PENDING" | "IN_REVIEW" | "APPROVED" | "REJECTED";
+  vehicleModelId?: number;
+  vehicleModelName?: string;
   millageMin: number;
   millageMax: number;
   costMin: number;
@@ -73,6 +75,15 @@ export interface CreateChronicIssueDTO {
 
 export const getAllModelsWithIssues = async (): Promise<VehicleChronicSummary[]> => {
   const res = await api.get("/chronic-issues/models");
+  return res.data;
+};
+
+export const getChronicIssuesByStatus = async (
+  status?: "PENDING" | "IN_REVIEW" | "APPROVED" | "REJECTED"
+): Promise<ChronicIssueCard[]> => {
+  const res = await api.get("/chronic-issues", {
+    params: status ? { status } : undefined,
+  });
   return res.data;
 };
 

@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getAllModelsWithIssues, type VehicleChronicSummary } from "../api/chronicIssueApi";
+import {
+  approveIssue,
+  getAllModelsWithIssues,
+  getChronicIssuesByStatus,
+  rejectIssue,
+  type ChronicIssueCard,
+  type VehicleChronicSummary,
+} from "../api/chronicIssueApi";
 import { getCatalogVehicles } from "../api/vehicleApi";
 import { useCurrentUser } from "../hooks/useCurrentUser";
 import { EmptyState, ErrorState } from "../components/StateViews/StateViews";
@@ -14,6 +21,8 @@ export default function ChronicIssuesPage() {
 
   const [models, setModels] = useState<VehicleChronicSummary[]>([]);
   const [catalog, setCatalog] = useState<CatalogVehicle[]>([]);
+  const [moderationQueue, setModerationQueue] = useState<ChronicIssueCard[]>([]);
+  const [moderatingId, setModeratingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -29,16 +38,50 @@ export default function ChronicIssuesPage() {
       return;
     }
 
-    // Admin também precisa ver modelos do catálogo SEM issues aprovados,
-    // senão não tem como cadastrar o primeiro issue de um modelo.
+    // Admin também precisa ver modelos do catálogo SEM issues aprovados
+    // e a fila de issues PENDING / IN_REVIEW para moderação.
     if (isAdmin) {
       try {
-        setCatalog(await getCatalogVehicles());
+        const [catalogData, inReviewIssues, pendingIssues] = await Promise.all([
+          getCatalogVehicles().catch(() => [] as CatalogVehicle[]),
+          getChronicIssuesByStatus("IN_REVIEW").catch(() => [] as ChronicIssueCard[]),
+          getChronicIssuesByStatus("PENDING").catch(() => [] as ChronicIssueCard[]),
+        ]);
+        setCatalog(catalogData);
+        setModerationQueue([...inReviewIssues, ...pendingIssues]);
       } catch {
         setCatalog([]);
+        setModerationQueue([]);
       }
     }
     setLoading(false);
+  }
+
+  async function handleApprove(issueId: number) {
+    setModeratingId(issueId);
+    try {
+      await approveIssue(issueId);
+      await load();
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      alert(msg ?? "Erro ao aprovar issue.");
+    } finally {
+      setModeratingId(null);
+    }
+  }
+
+  async function handleReject(issueId: number) {
+    if (!confirm("Rejeitar este issue?")) return;
+    setModeratingId(issueId);
+    try {
+      await rejectIssue(issueId);
+      await load();
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      alert(msg ?? "Erro ao rejeitar issue.");
+    } finally {
+      setModeratingId(null);
+    }
   }
 
   useEffect(() => { load(); }, [isAdmin]);
@@ -136,6 +179,84 @@ export default function ChronicIssuesPage() {
                 </div>
               ))}
             </div>
+          )}
+
+          {/* ── Admin: fila de moderação (IN_REVIEW e PENDING) ── */}
+          {isAdmin && (
+            <section style={{ marginTop: 32 }}>
+              <h2 style={{ fontSize: 16, color: "#fff", margin: "0 0 4px" }}>
+                Fila de moderação ({moderationQueue.length})
+              </h2>
+              <p style={{ fontSize: 13, color: "#777", margin: "0 0 14px" }}>
+                Crônicos aguardando revisão (Em revisão e Pendentes).
+              </p>
+              {moderationQueue.length === 0 ? (
+                <p className="ci-empty">Nenhum issue pendente de moderação no momento.</p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {moderationQueue.map((issue) => (
+                    <div
+                      key={issue.id}
+                      style={{
+                        background: "#14141b",
+                        border: "1px solid #2a2a35",
+                        borderRadius: 10,
+                        padding: "14px 16px",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 16,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 4 }}>
+                          <span className="ci-tag">{issue.status === "IN_REVIEW" ? "Em revisão" : "Pendente"}</span>
+                          <span className="ci-tag">{issue.severity}</span>
+                          {issue.vehicleModelName && (
+                            <span style={{ fontSize: 12, color: "#999" }}>{issue.vehicleModelName}</span>
+                          )}
+                        </div>
+                        <strong
+                          style={{ color: "#fff", cursor: "pointer" }}
+                          onClick={() => navigate(`/chronic-issues/${issue.id}`)}
+                        >
+                          {issue.title}
+                        </strong>
+                        <p style={{ margin: "4px 0 0", fontSize: 13, color: "#aaa" }}>
+                          {issue.description}
+                        </p>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <button
+                          className="ci-tag"
+                          style={{ cursor: "pointer", border: "1px solid #3d6b3d", color: "#00ffae", background: "transparent", padding: "6px 12px" }}
+                          disabled={moderatingId === issue.id}
+                          onClick={() => handleApprove(issue.id)}
+                        >
+                          ✓ Approve
+                        </button>
+                        <button
+                          className="ci-tag"
+                          style={{ cursor: "pointer", border: "1px solid #7f2929", color: "#ef4444", background: "transparent", padding: "6px 12px" }}
+                          disabled={moderatingId === issue.id}
+                          onClick={() => handleReject(issue.id)}
+                        >
+                          ✗ Reject
+                        </button>
+                        <button
+                          className="ci-tag"
+                          style={{ cursor: "pointer", border: "1px solid #2a2a35", color: "#ccc", background: "transparent", padding: "6px 12px" }}
+                          onClick={() => navigate(`/chronic-issues/${issue.id}`)}
+                        >
+                          Ver detalhes →
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           )}
 
           {/* ── Admin: modelos do catálogo sem issues aprovados ── */}

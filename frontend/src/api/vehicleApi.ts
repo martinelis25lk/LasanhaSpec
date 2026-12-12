@@ -1,4 +1,5 @@
 import api from "./api";
+import type { FipeHistoryPoint, VehiclePageData } from "../types/catalog";
 
 export const getUserVehicles = async () => {
   const response = await api.get("/user-vehicles/me");
@@ -74,4 +75,14 @@ export const updateCatalogVehicle = async (id: number, data: object) => {
 
 export const deleteCatalogVehicle = async (id: number) => {
   await api.delete(`/catalog/vehicles/${id}`);
+};
+
+export const getCatalogVehiclePage = async (id: number): Promise<VehiclePageData> => {
+  const response = await api.get(`/catalog/vehicles/${id}/page`);
+  return response.data;
+};
+
+export const getCatalogVehicleFipeHistory = async (id: number): Promise<FipeHistoryPoint[]> => {
+  const response = await api.get(`/catalog/vehicles/${id}/fipe-history`);
+  return response.data;
 };

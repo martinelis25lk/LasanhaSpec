@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { login } from "../api/authApi";
+import { clearVehicleCache } from "../utils/vehicleCache";
 import "./LoginPage.css";
 
 export default function LoginPage() {
@@ -15,10 +16,12 @@ export default function LoginPage() {
   event.preventDefault();
 
   try {
+    clearVehicleCache();
     localStorage.removeItem("token");
 
     const token = await login({ email, password });
 
+    clearVehicleCache();
     localStorage.setItem("token", token);
 
     navigate("/menu");
@@ -59,7 +62,7 @@ export default function LoginPage() {
           <p className="login-register-link">
              Não tem conta? 
               <Link
-              to="/register" onClick={() => localStorage.removeItem("token")}>
+              to="/register" onClick={() => { clearVehicleCache(); localStorage.removeItem("token"); }}>
               Cadastre-se
               </Link>
           </p>

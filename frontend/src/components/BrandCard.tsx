@@ -14,7 +14,7 @@ export function BrandCard({ brand, isActive }: BrandCardProps) {
     "/brands/default.svg";
 
      function handleClick() {
-      if(isActive) navigate('/catalog/${brand}');
+      if(isActive) navigate(`/catalog/${brand}`);
     //alert(`Você clicou na marca ${brand}`);
     // se não for o ativo, o Swiper centraliza sozinho — não precisa navegar aqui
   }

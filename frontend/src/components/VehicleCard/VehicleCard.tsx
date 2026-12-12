@@ -16,6 +16,7 @@ const VehicleCard = ({ vehicle, onImageUploaded }: Props) => {
   const [uploading, setUploading] = useState(false);
   // Bug 2 corrigido: estado local para imagem, atualizado imediatamente após upload
   const [localImageUrl, setLocalImageUrl] = useState<string | null>(vehicle.imageUrl);
+  const canUpload = Boolean(vehicle.ownedByCurrentUser);
 
   const pwrFactory = vehicle.factoryWeight > 0
     ? Math.round((vehicle.factoryHorsePower / (vehicle.factoryWeight / 1000)) * 10) / 10 : 0;
@@ -73,7 +74,7 @@ const VehicleCard = ({ vehicle, onImageUploaded }: Props) => {
         ) : (
           <div
             className="vc-image-placeholder"
-            onClick={(e) => { e.stopPropagation(); fileRef.current?.click(); }}
+            onClick={canUpload ? (e) => { e.stopPropagation(); fileRef.current?.click(); } : undefined}
           >
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none"
               stroke="#444" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -81,35 +82,39 @@ const VehicleCard = ({ vehicle, onImageUploaded }: Props) => {
               <circle cx="8.5" cy="8.5" r="1.5"/>
               <polyline points="21 15 16 10 5 21"/>
             </svg>
-            <span>Adicionar foto</span>
+            <span>{canUpload ? "Adicionar foto" : "Sem foto"}</span>
           </div>
         )}
 
-        <button
-          className={`vc-upload-btn ${uploading ? "vc-upload-btn--loading" : ""}`}
-          onClick={handleUploadClick}
-          title="Trocar foto"
-          disabled={uploading}
-        >
-          {uploading ? (
-            <div className="vc-upload-spinner" />
-          ) : (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-          )}
-        </button>
+        {canUpload && (
+          <>
+            <button
+              className={`vc-upload-btn ${uploading ? "vc-upload-btn--loading" : ""}`}
+              onClick={handleUploadClick}
+              title="Trocar foto"
+              disabled={uploading}
+            >
+              {uploading ? (
+                <div className="vc-upload-spinner" />
+              ) : (
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+              )}
+            </button>
 
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          style={{ display: "none" }}
-          onChange={handleImageUpload}
-        />
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={handleImageUpload}
+            />
+          </>
+        )}
 
         {vehicle.ownerUsername && (
           <div className="vc-owner-badge">

@@ -14,8 +14,11 @@ const VehiclePage = () => {
 
   return (
     <div className="vehicle-page">
-      <button className="vehicle-back" onClick={() => navigate("/garage")}>
-        ← Back to Garage
+      <button
+        className="vehicle-back"
+        onClick={() => navigate(data.ownedByCurrentUser === false ? "/feed" : "/garage")}
+      >
+        {data.ownedByCurrentUser === false ? "← Back to Feed" : "← Back to Garage"}
       </button>
 
       <div className="vehicle-hero">

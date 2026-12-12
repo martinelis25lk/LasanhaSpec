@@ -1,32 +1,27 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { getUserVehicles } from "../api/vehicleApi";
 import type { VehicleCard } from "../types/vehicle";
+import {
+  clearVehicleCache,
+  getCachedVehicles,
+  setCachedVehicles,
+} from "../utils/vehicleCache";
 
-// Cache de módulo — limpo explicitamente no logout
-let cachedVehicles: VehicleCard[] | null = null;
-let cacheTimestamp = 0;
-const CACHE_TTL = 30 * 1000;
-
-export function clearVehicleCache() {
-  cachedVehicles = null;
-  cacheTimestamp = 0;
-}
+export { clearVehicleCache };
 
 export function useUserVehicles() {
-  const now = Date.now();
-  const hasValidCache = cachedVehicles !== null && now - cacheTimestamp < CACHE_TTL;
+  const initialCache = getCachedVehicles();
 
-  const [vehicles, setVehicles] = useState<VehicleCard[]>(cachedVehicles ?? []);
-  const [loading, setLoading] = useState(!hasValidCache);
+  const [vehicles, setVehicles] = useState<VehicleCard[]>(initialCache ?? []);
+  const [loading, setLoading] = useState(initialCache === null);
   const [error, setError] = useState(false);
   const mounted = useRef(true);
 
   const fetchVehicles = useCallback(async (forceRefresh = false) => {
-    const now2 = Date.now();
-    const valid = cachedVehicles !== null && now2 - cacheTimestamp < CACHE_TTL;
+    const validCache = getCachedVehicles();
 
-    if (!forceRefresh && valid) {
-      setVehicles(cachedVehicles!);
+    if (!forceRefresh && validCache !== null) {
+      setVehicles(validCache);
       setLoading(false);
       return;
     }
@@ -35,8 +30,7 @@ export function useUserVehicles() {
     setError(false);
     try {
       const data = await getUserVehicles();
-      cachedVehicles = data;
-      cacheTimestamp = Date.now();
+      setCachedVehicles(data);
       if (mounted.current) {
         setVehicles(data);
       }
