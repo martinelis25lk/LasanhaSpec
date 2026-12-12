@@ -1,7 +1,9 @@
 package br.com.lasanhaspec.carservice.service;
 
+import br.com.lasanhaspec.carservice.domain.enums.IssueCategory;
 import br.com.lasanhaspec.carservice.domain.enums.IssueSeverity;
 import br.com.lasanhaspec.carservice.domain.enums.IssueStatus;
+import br.com.lasanhaspec.carservice.domain.enums.RepairComplexity;
 import br.com.lasanhaspec.carservice.domain.enums.Role;
 import br.com.lasanhaspec.carservice.domain.models.ChronicIssue;
 import br.com.lasanhaspec.carservice.domain.models.User;
@@ -9,6 +11,7 @@ import br.com.lasanhaspec.carservice.domain.models.VehicleCatalogModel;
 import br.com.lasanhaspec.carservice.dto.ChronicIssueCardDTO;
 import br.com.lasanhaspec.carservice.dto.ChronicIssueDTO;
 import br.com.lasanhaspec.carservice.dto.ChronicIssueDetailDTO;
+import br.com.lasanhaspec.carservice.dto.VehicleChronicPageDTO;
 import br.com.lasanhaspec.carservice.exception.BusinessException;
 import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
 import br.com.lasanhaspec.carservice.repository.ChronicIssueRepository;
@@ -43,6 +46,9 @@ public class ChronicIssueServiceTest {
 
     @Mock
     private IssueOccurrenceRepository issueOccurrenceRepository;
+
+    @Mock
+    private ReliabilityScoreCalculator reliabilityScoreCalculator;
 
     @Mock
     private UserVehicleRepository userVehicleRepository;
@@ -297,6 +303,93 @@ public class ChronicIssueServiceTest {
                 () -> chronicIssueService.updateChronicIssue(1L, invalidCostDto)
         );
 
+        verify(chronicIssueRepository, never()).save(any());
+    }
+
+    @Test
+    void getModelChronicPageShouldIncludePendingAndInReviewForAdminOnly() {
+        VehicleCatalogModel model = new VehicleCatalogModel();
+        model.setId(10L);
+        model.setBrand("VW");
+        model.setModel("Golf GTI");
+        model.setYear(2016);
+
+        User admin = new User();
+        admin.setId(99L);
+        admin.setEmail("admin@test.com");
+        admin.setRole(Role.ROLE_ADMIN);
+
+        User regularUser = new User();
+        regularUser.setId(1L);
+        regularUser.setEmail("user@test.com");
+        regularUser.setRole(Role.ROLE_USER);
+
+        ChronicIssue approved = buildIssue(1L, IssueStatus.APPROVED, 2L);
+        approved.setVehicleCatalogModel(model);
+        ChronicIssue pending = buildIssue(2L, IssueStatus.PENDING, 3L);
+        pending.setVehicleCatalogModel(model);
+        ChronicIssue inReview = buildIssue(3L, IssueStatus.IN_REVIEW, 4L);
+        inReview.setVehicleCatalogModel(model);
+
+        when(vehicleCatalogModelRepository.findById(10L)).thenReturn(Optional.of(model));
+        when(userRepository.findByEmail("admin@test.com")).thenReturn(Optional.of(admin));
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(regularUser));
+        when(chronicIssueRepository.findByVehicleCatalogModelIdAndStatus(10L, IssueStatus.APPROVED))
+                .thenReturn(List.of(approved));
+        when(chronicIssueRepository.findByVehicleCatalogModelIdAndStatusIn(eq(10L), any()))
+                .thenReturn(List.of(approved, pending, inReview));
+        when(reliabilityScoreCalculator.calculate(any())).thenReturn(7.0);
+
+        VehicleChronicPageDTO adminPage = chronicIssueService.getModelChronicPage(10L, "admin@test.com");
+        assertEquals(1, adminPage.getDocumentedIssues());
+        assertEquals(3, adminPage.getIssues().size());
+        assertEquals("IN_REVIEW", adminPage.getIssues().get(0).getStatus());
+        assertEquals("PENDING", adminPage.getIssues().get(1).getStatus());
+        assertEquals("APPROVED", adminPage.getIssues().get(2).getStatus());
+
+        VehicleChronicPageDTO userPage = chronicIssueService.getModelChronicPage(10L, "user@test.com");
+        assertEquals(1, userPage.getIssues().size());
+        assertEquals("APPROVED", userPage.getIssues().get(0).getStatus());
+    }
+
+    @Test
+    void updateChronicIssueShouldUpdateAllFieldsAndReturnPopulatedCardDTO() {
+        ChronicIssue existingIssue = buildIssue(1L, IssueStatus.APPROVED, 1L);
+        when(chronicIssueRepository.findById(1L)).thenReturn(Optional.of(existingIssue));
+
+        ChronicIssueDTO dto = new ChronicIssueDTO();
+        dto.setTitle("Bomba d'agua com vazamento");
+        dto.setDescription("Vazamento recorrente na carcaca plastica");
+        dto.setSeverity(IssueSeverity.CRITICAL.name());
+        dto.setCategory(IssueCategory.COOLING.name());
+        dto.setCostMin(1500);
+        dto.setCostMax(3500);
+        dto.setMillageMin(50000);
+        dto.setMillageMax(90000);
+        dto.setAffectedEngines("EA888");
+        dto.setAffectedYears("2014-2019");
+        dto.setRepairComplexity(RepairComplexity.PROFESSIONAL.name());
+        dto.setSymptoms(List.of("Superaquecimento"));
+        dto.setPreventiveMaintenance(List.of("Troca preventiva aos 60mil km"));
+
+        ChronicIssueDetailDTO result = chronicIssueService.updateChronicIssue(1L, dto);
+
+        assertNotNull(result.getChronicIssueCardDTO());
+        assertEquals("Bomba d'agua com vazamento", result.getChronicIssueCardDTO().getTitle());
+        assertEquals("CRITICAL", result.getChronicIssueCardDTO().getSeverity());
+        assertEquals(1500, result.getChronicIssueCardDTO().getCostMin());
+        assertEquals(3500, result.getChronicIssueCardDTO().getCostMax());
+        assertEquals("EA888", result.getAffectedEngines());
+        assertEquals("PROFESSIONAL", result.getRepairComplexity());
+        verify(chronicIssueRepository).save(existingIssue);
+    }
+
+    @Test
+    void approveChronicIssueShouldThrowWhenAlreadyApprovedOrRejected() {
+        ChronicIssue approved = buildIssue(1L, IssueStatus.APPROVED, 1L);
+        when(chronicIssueRepository.findById(1L)).thenReturn(Optional.of(approved));
+
+        assertThrows(BusinessException.class, () -> chronicIssueService.approveChronicIssue(1L));
         verify(chronicIssueRepository, never()).save(any());
     }
 

@@ -45,6 +45,8 @@ public class VehiclePageMapper {
         summary.setModel(vehicle.getModel());
         summary.setYear(vehicle.getYear());
         summary.setId(vehicle.getId());
+        summary.setEngineCode(vehicle.getEngineCode());
+        summary.setAspirationType(vehicle.getAspirationType() != null ? vehicle.getAspirationType().name() : null);
 
         return summary;
 
@@ -81,9 +83,13 @@ public class VehiclePageMapper {
 
                     CommunitySetupDTO dto = new CommunitySetupDTO();
 
+                    dto.setId(setup.getId());
                     dto.setTargetHorsePower(setup.getTargetHorsePower());
-                    dto.setUsage(setup.getUsage().name());
-                    dto.setEngineStage(String.valueOf(setup.getEngineStage()));
+                    dto.setTargetTorque(setup.getTargetTorque());
+                    dto.setUsage(setup.getUsage() != null ? setup.getUsage().name() : null);
+                    dto.setEngineStage(setup.getEngineStage() != null ? setup.getEngineStage().name() : null);
+                    dto.setReliability(setup.getReliability() != null ? setup.getReliability().name() : null);
+                    dto.setTargetAspirationType(setup.getTargetAspirationType() != null ? setup.getTargetAspirationType().name() : null);
 
                     return dto;
 

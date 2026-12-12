@@ -133,8 +133,9 @@ public class UserVehicleController {
     }
 
     @GetMapping("feed")
-    public ResponseEntity<List<VehicleCardDTO>> getFeedVehicles(){
-        return ResponseEntity.ok(userVehicleService.getFeedVehicles());
+    public ResponseEntity<List<VehicleCardDTO>> getFeedVehicles(Authentication authentication){
+        String email = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(userVehicleService.getFeedVehicles(email));
     }
 
 

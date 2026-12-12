@@ -18,9 +18,9 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # Repassar chamadas para o market-service
+    # Repassar chamadas para o market-service (preservando o prefixo /market/)
     location /market/ {
-        proxy_pass http://localhost:8081/;
+        proxy_pass http://localhost:8081;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
     }

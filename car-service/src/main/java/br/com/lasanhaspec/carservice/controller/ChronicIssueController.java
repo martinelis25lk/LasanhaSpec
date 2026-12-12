@@ -39,8 +39,12 @@ public class ChronicIssueController {
 
     // DETALHE DO MODEL
     @GetMapping("/models/{id}")
-    public ResponseEntity<VehicleChronicPageDTO> getModelChronicPage(@PathVariable Long id){
-        return ResponseEntity.ok(chronicIssueService.getModelChronicPage(id));
+    public ResponseEntity<VehicleChronicPageDTO> getModelChronicPage(
+            @PathVariable Long id,
+            Authentication authentication
+    ){
+        String email = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(chronicIssueService.getModelChronicPage(id, email));
     }
 
     // DETALHE DO ISSUE

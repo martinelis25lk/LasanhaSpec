@@ -40,14 +40,12 @@ public class VehiclePageService {
 
         FipeResponseDTO fipePrice = null;
 
-        if (vehicle.getFipeBrandCode() != null &&
-                vehicle.getFipeModelCode() != null &&
-                vehicle.getFipeYearCode() != null) {
+        if (hasFipeCodes(vehicle)) {
 
             fipePrice = marketServiceClient.getFipePrice(
-                    vehicle.getFipeBrandCode(),
-                    vehicle.getFipeModelCode(),
-                    vehicle.getFipeYearCode()
+                    vehicle.getFipeBrandCode().trim(),
+                    vehicle.getFipeModelCode().trim(),
+                    vehicle.getFipeYearCode().trim()
             );
         }
 
@@ -61,17 +59,21 @@ public class VehiclePageService {
 
         VehicleCatalogModel vehicle = vehicleCatalogService.findById(vehicleId);
 
-        if (vehicle.getFipeBrandCode() == null ||
-                vehicle.getFipeModelCode() == null ||
-                vehicle.getFipeYearCode() == null) {
+        if (!hasFipeCodes(vehicle)) {
             return Collections.emptyList();
         }
 
         return marketServiceClient.getFipeHistory(
-                vehicle.getFipeBrandCode(),
-                vehicle.getFipeModelCode(),
-                vehicle.getFipeYearCode()
+                vehicle.getFipeBrandCode().trim(),
+                vehicle.getFipeModelCode().trim(),
+                vehicle.getFipeYearCode().trim()
         );
+    }
+
+    private boolean hasFipeCodes(VehicleCatalogModel vehicle) {
+        return vehicle.getFipeBrandCode() != null && !vehicle.getFipeBrandCode().isBlank()
+                && vehicle.getFipeModelCode() != null && !vehicle.getFipeModelCode().isBlank()
+                && vehicle.getFipeYearCode() != null && !vehicle.getFipeYearCode().isBlank();
     }
 
 }

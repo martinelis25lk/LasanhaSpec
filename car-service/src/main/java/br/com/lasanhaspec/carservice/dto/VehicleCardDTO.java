@@ -30,6 +30,9 @@ public class VehicleCardDTO {
     private String transmissionModel;
     private String driveType;
     private Double acceleration0to100;
+    private Integer year;
+    private Long vehicleCatalogModelId;
+    private Boolean ownedByCurrentUser;
 
     public Integer getFactoryWeight() {
         return factoryWeight;
@@ -194,6 +197,30 @@ public class VehicleCardDTO {
 
     public void setAcceleration0to100(Double acceleration0to100) {
         this.acceleration0to100 = acceleration0to100;
+    }
+
+    public Integer getYear() {
+        return year;
+    }
+
+    public void setYear(Integer year) {
+        this.year = year;
+    }
+
+    public Long getVehicleCatalogModelId() {
+        return vehicleCatalogModelId;
+    }
+
+    public void setVehicleCatalogModelId(Long vehicleCatalogModelId) {
+        this.vehicleCatalogModelId = vehicleCatalogModelId;
+    }
+
+    public Boolean getOwnedByCurrentUser() {
+        return ownedByCurrentUser;
+    }
+
+    public void setOwnedByCurrentUser(Boolean ownedByCurrentUser) {
+        this.ownedByCurrentUser = ownedByCurrentUser;
     }
 
 

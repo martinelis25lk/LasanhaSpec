@@ -75,7 +75,7 @@ class CommentsAuthorizationTest {
 
     @Test
     void authenticatedUserCanListComments() throws Exception {
-        when(commentsService.listComments(1L)).thenReturn(List.of());
+        when(commentsService.listComments(eq(1L), eq("user@test.com"))).thenReturn(List.of());
 
         mockMvc.perform(get("/chronic-issues/1/comments")
                         .header("Authorization", "Bearer " + tokenFor(regularUser)))

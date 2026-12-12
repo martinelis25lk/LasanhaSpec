@@ -163,13 +163,13 @@ public class ChronicIssueService {
         ChronicIssue chronicIssue = chronicIssueRepository.findById(id)
                 .orElseThrow(()-> new ResourceNotFoundException("issue not found"));
 
-
-        if(chronicIssue.getStatus() == IssueStatus.IN_REVIEW
-                || chronicIssue.getStatus() == IssueStatus.PENDING) {
-            chronicIssue.setStatus(IssueStatus.APPROVED);
-            chronicIssueRepository.save(chronicIssue);
+        if (chronicIssue.getStatus() != IssueStatus.IN_REVIEW
+                && chronicIssue.getStatus() != IssueStatus.PENDING) {
+            throw new BusinessException("Only pending or in review issues can be approved");
         }
 
+        chronicIssue.setStatus(IssueStatus.APPROVED);
+        chronicIssueRepository.save(chronicIssue);
     }
 
 
@@ -289,55 +289,62 @@ public class ChronicIssueService {
 
     //pagina completa de um modelo com seus cronicos
     public VehicleChronicPageDTO getModelChronicPage(Long vehicleId){
+        return getModelChronicPage(vehicleId, null);
+    }
 
-        // busca o modelo
-        // busca os cronicos aprovados
-        // calcula a metrica e monta o dto
-
-
+    public VehicleChronicPageDTO getModelChronicPage(Long vehicleId, String email){
 
         //1 - busca o modelo
         VehicleCatalogModel model = vehicleCatalogRepository
                 .findById(vehicleId)
                 .orElseThrow(() -> new ResourceNotFoundException("model from vehicle not found"));
 
+        boolean isAdmin = email != null && userRepository.findByEmail(email)
+                .map(u -> u.getRole() == Role.ROLE_ADMIN)
+                .orElse(false);
 
-        //2 - busca os cronicos aprovados desse modelo
+        //2 - busca os cronicos aprovados desse modelo (base das metricas publicas)
+        List<ChronicIssue> approvedIssues =
+                chronicIssueRepository.findByVehicleCatalogModelIdAndStatus(vehicleId, IssueStatus.APPROVED);
 
-        List<ChronicIssue> issues =
-                chronicIssueRepository.findByVehicleCatalogModelIdAndStatus(vehicleId,IssueStatus.APPROVED);
+        // Para admin, tambem inclui PENDING e IN_REVIEW para permitir moderacao na pagina do modelo
+        List<ChronicIssue> displayedIssues = isAdmin
+                ? chronicIssueRepository.findByVehicleCatalogModelIdAndStatusIn(
+                        vehicleId,
+                        List.of(IssueStatus.IN_REVIEW, IssueStatus.PENDING, IssueStatus.APPROVED))
+                        .stream()
+                        .sorted((a, b) -> Integer.compare(moderationOrder(a.getStatus()), moderationOrder(b.getStatus())))
+                        .toList()
+                : approvedIssues;
 
-        //3 - calcula as métricas
-
-
-        Double reliabilityScore = reliabilityScoreCalculator.calculate(issues);
-        Double criticalFailureRate = calculateCriticalFailureRate(issues);
-        Double avgAnnualCost = calculateAvgAnualCost(issues);
-
+        //3 - calcula as métricas sobre os cronicos aprovados
+        Double reliabilityScore = reliabilityScoreCalculator.calculate(approvedIssues);
+        Double criticalFailureRate = calculateCriticalFailureRate(approvedIssues);
+        Double avgAnnualCost = calculateAvgAnualCost(approvedIssues);
 
         //4 - mapeia cada ChronicIssue para ChronicIssueCardDTO
-
-        List<ChronicIssueCardDTO> issueDTOs = issues.stream()
+        List<ChronicIssueCardDTO> issueDTOs = displayedIssues.stream()
                 .map(this::mapToCardDTO)
                 .toList();
 
         VehicleChronicPageDTO dto = new VehicleChronicPageDTO();
 
-        dto.setName(model.getBrand() + " " + model.getModel()); // <- model, não issue
+        dto.setName(model.getBrand() + " " + model.getModel());
         dto.setYear(model.getYear());
-        dto.setDocumentedIssues(issues.size()); // <- tamanho da lista de crônicos
+        dto.setDocumentedIssues(approvedIssues.size());
         dto.setReliabilityScore(reliabilityScore);
         dto.setAvgAnnualCost(avgAnnualCost);
         dto.setCriticalFailureRate(criticalFailureRate);
         dto.setIssues(issueDTOs);
 
-
-
-
         return dto;
+    }
 
-
-
+    private int moderationOrder(IssueStatus status) {
+        if (status == IssueStatus.IN_REVIEW) return 0;
+        if (status == IssueStatus.PENDING) return 1;
+        if (status == IssueStatus.APPROVED) return 2;
+        return 3;
     }
 
 
@@ -386,6 +393,13 @@ public class ChronicIssueService {
         dto.setOccurrences(issue.getOccurrences());
         dto.setUsefulVotes(issue.getUsefulVotes());
         dto.setNotUsefulVotes(issue.getNotUsefulVotes());
+        if (issue.getVehicleCatalogModel() != null) {
+            VehicleCatalogModel model = issue.getVehicleCatalogModel();
+            dto.setVehicleModelId(model.getId());
+            String modelName = model.getBrand() + " " + model.getModel()
+                    + (model.getYear() != null ? " " + model.getYear() : "");
+            dto.setVehicleModelName(modelName.trim());
+        }
         return dto;
     }
 

@@ -12,6 +12,7 @@ public class CommentDTO {
     private String content;
     private LocalDateTime createdAt;
     private boolean ownsVehicle; // selo "dono confirmado"
+    private boolean canDelete;
     private List<CommentDTO> replies;
 
     public Long getId() { return id; }
@@ -26,6 +27,8 @@ public class CommentDTO {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public boolean isOwnsVehicle() { return ownsVehicle; }
     public void setOwnsVehicle(boolean ownsVehicle) { this.ownsVehicle = ownsVehicle; }
+    public boolean isCanDelete() { return canDelete; }
+    public void setCanDelete(boolean canDelete) { this.canDelete = canDelete; }
     public List<CommentDTO> getReplies() { return replies; }
     public void setReplies(List<CommentDTO> replies) { this.replies = replies; }
     public String getAuthorUsername() { return authorUsername; }

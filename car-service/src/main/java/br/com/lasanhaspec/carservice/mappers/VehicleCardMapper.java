@@ -37,6 +37,8 @@ public class VehicleCardMapper {
 
         dto.setDisplacement(vehicle.getVehicleCatalogModel().getDisplacement());
         dto.setAcceleration0to100(vehicle.getVehicleCatalogModel().getAcceleration0to100());
+        dto.setYear(model.getYear());
+        dto.setVehicleCatalogModelId(model.getId());
 
         //enums
 
@@ -87,8 +89,8 @@ public class VehicleCardMapper {
     }
 
 
-    private static double calculatePercentage(int base, int current){
-        if (base == 0)  return 0;
+    private static double calculatePercentage(Integer base, Integer current){
+        if (base == null || current == null || base == 0) return 0;
         return ((double) (current - base) / base) * 100;
     }
 

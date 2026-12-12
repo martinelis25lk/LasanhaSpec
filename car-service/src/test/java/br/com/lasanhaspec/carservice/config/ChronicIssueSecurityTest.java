@@ -85,7 +85,7 @@ class GlobalExceptionHandlerSecurityTest {
                         "constraint [uk_users_email]; " +
                         "nested exception is org.postgresql.util.PSQLException";
 
-        when(userVehicleService.getFeedVehicles())
+        when(userVehicleService.getFeedVehicles(any()))
                 .thenThrow(new RuntimeException(internalMessage));
 
         mockMvc.perform(get("/user-vehicles/feed")
@@ -104,7 +104,7 @@ class GlobalExceptionHandlerSecurityTest {
 
     @Test
     void internalExceptionResponseContainsGenericMessage() throws Exception {
-        when(userVehicleService.getFeedVehicles())
+        when(userVehicleService.getFeedVehicles(any()))
                 .thenThrow(new RuntimeException("NullPointerException at line 83"));
 
         mockMvc.perform(get("/user-vehicles/feed")
@@ -120,7 +120,7 @@ class GlobalExceptionHandlerSecurityTest {
 
     @Test
     void internalExceptionResponseDoesNotExposeConnectionDetails() throws Exception {
-        when(userVehicleService.getFeedVehicles())
+        when(userVehicleService.getFeedVehicles(any()))
                 .thenThrow(new RuntimeException(
                         "Connection refused: localhost/127.0.0.1:5432"));
 

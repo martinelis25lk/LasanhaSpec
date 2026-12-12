@@ -11,6 +11,8 @@ public class ChronicIssueCardDTO {
     private String description, severity;
     private String preventiveMaintenance;
     private String status;
+    private Long vehicleModelId;
+    private String vehicleModelName;
 
     public Long getId() {
         return id;
@@ -106,5 +108,21 @@ public class ChronicIssueCardDTO {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Long getVehicleModelId() {
+        return vehicleModelId;
+    }
+
+    public void setVehicleModelId(Long vehicleModelId) {
+        this.vehicleModelId = vehicleModelId;
+    }
+
+    public String getVehicleModelName() {
+        return vehicleModelName;
+    }
+
+    public void setVehicleModelName(String vehicleModelName) {
+        this.vehicleModelName = vehicleModelName;
     }
 }

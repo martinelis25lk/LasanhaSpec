@@ -29,3 +29,5 @@ cors:
 
 market-service:
   url: http://localhost:8081
+  username: test-market-user
+  password: test-market-password

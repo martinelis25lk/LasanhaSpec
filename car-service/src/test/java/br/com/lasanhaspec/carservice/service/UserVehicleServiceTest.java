@@ -1,21 +1,22 @@
 package br.com.lasanhaspec.carservice.service;
 
-import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
+import br.com.lasanhaspec.carservice.domain.models.User;
+import br.com.lasanhaspec.carservice.domain.models.UserVehicle;
+import br.com.lasanhaspec.carservice.domain.models.VehicleCatalogModel;
+import br.com.lasanhaspec.carservice.dto.CreateUserVehicleDTO;
+import br.com.lasanhaspec.carservice.dto.VehicleCardDTO;
+import br.com.lasanhaspec.carservice.exception.BusinessException;
+import br.com.lasanhaspec.carservice.infrastructure.storage.StorageService;
 import br.com.lasanhaspec.carservice.repository.UserRepository;
 import br.com.lasanhaspec.carservice.repository.UserVehicleRepository;
 import br.com.lasanhaspec.carservice.repository.VehicleCatalogRepository;
 import br.com.lasanhaspec.carservice.repository.VehicleImageRepository;
-import br.com.lasanhaspec.carservice.infrastructure.storage.StorageService;
-import br.com.lasanhaspec.carservice.domain.models.UserVehicle;
-import br.com.lasanhaspec.carservice.domain.models.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import br.com.lasanhaspec.carservice.exception.BusinessException;
-
 
 import java.util.Optional;
 
@@ -34,34 +35,90 @@ class UserVehicleServiceTest {
     @InjectMocks
     private UserVehicleService userVehicleService;
 
-    private User owner;
-    private UserVehicle vehicle;
+    private User viewer;
+    private VehicleCatalogModel model;
 
     @BeforeEach
     void setUp() {
-        owner = new User();
-        owner.setEmail("dono@lasanhaspec.com");
+        viewer = new User();
+        viewer.setId(1L);
+        viewer.setEmail("user@test.com");
 
-        vehicle = new UserVehicle();
-        vehicle.setId(1L);
-        vehicle.setUser(owner);
+        model = new VehicleCatalogModel();
+        model.setId(10L);
+        model.setBrand("BMW");
+        model.setModel("325i");
+        model.setYear(1995);
+        model.setEngineCode("M50B25");
+        model.setFactoryHorsepower(192);
+        model.setFactoryTorque(245);
+        model.setFactoryWeight(1330);
+    }
+
+    private UserVehicle buildVehicle(Long id, Long ownerId, boolean active) {
+        UserVehicle v = new UserVehicle();
+        v.setId(id);
+        v.setUserId(ownerId);
+        v.setActive(active);
+        v.setNickname("E36 Turbo");
+        v.setVehicleCatalogModel(model);
+        v.setCurrentHorsePower(320);
+        v.setCurrentTorque(420);
+        v.setCurrentWeight(1280);
+        return v;
     }
 
     @Test
-    void shouldThrowWhenUserTriesToAccessAnotherUsersVehicle() {
-        User user = new User();
-        user.setId(1L);
-        user.setEmail("user@test.com");
+    void shouldAllowReadingActiveVehicleOfAnotherUserWithOwnedFalse() {
+        UserVehicle otherActiveVehicle = buildVehicle(1L, 2L, true);
 
-        UserVehicle vehicle = new UserVehicle();
-        vehicle.setId(1L);
-        vehicle.setUserId(2L); // Dono diferente do usuário autenticado
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(viewer));
+        when(userVehicleRepository.findById(1L)).thenReturn(Optional.of(otherActiveVehicle));
 
-        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(user));
-        when(userVehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+        VehicleCardDTO dto = userVehicleService.getVehicleByIdForAuthenticatedUser(1L, "user@test.com");
 
-        assertThrows(BusinessException.class, () -> {
-            userVehicleService.getVehicleByIdForAuthenticatedUser(1L, "user@test.com");
-        });
+        assertNotNull(dto);
+        assertEquals("E36 Turbo", dto.getName());
+        assertEquals(1995, dto.getYear());
+        assertEquals(10L, dto.getVehicleCatalogModelId());
+        assertEquals(Boolean.FALSE, dto.getOwnedByCurrentUser());
+    }
+
+    @Test
+    void shouldThrowWhenUserTriesToReadInactiveVehicleOfAnotherUser() {
+        UserVehicle otherInactiveVehicle = buildVehicle(1L, 2L, false);
+
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(viewer));
+        when(userVehicleRepository.findById(1L)).thenReturn(Optional.of(otherInactiveVehicle));
+
+        assertThrows(BusinessException.class,
+                () -> userVehicleService.getVehicleByIdForAuthenticatedUser(1L, "user@test.com"));
+    }
+
+    @Test
+    void shouldThrowWhenUserTriesToUpdateAnotherUsersVehicle() {
+        UserVehicle otherActiveVehicle = buildVehicle(1L, 2L, true);
+        CreateUserVehicleDTO dto = new CreateUserVehicleDTO();
+        dto.setVehicleCatalogModelId(10L);
+        dto.setNickName("Hack");
+
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(viewer));
+        when(userVehicleRepository.findById(1L)).thenReturn(Optional.of(otherActiveVehicle));
+
+        assertThrows(BusinessException.class,
+                () -> userVehicleService.updateVehicleFromAuthenticatedUser(1L, dto, "user@test.com"));
+        verify(userVehicleRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowWhenUserTriesToDeleteAnotherUsersVehicle() {
+        UserVehicle otherActiveVehicle = buildVehicle(1L, 2L, true);
+
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(viewer));
+        when(userVehicleRepository.findById(1L)).thenReturn(Optional.of(otherActiveVehicle));
+
+        assertThrows(BusinessException.class,
+                () -> userVehicleService.deleteVehicleFromAuthenticatedUser(1L, "user@test.com"));
+        verify(userVehicleRepository, never()).delete(any());
     }
 }

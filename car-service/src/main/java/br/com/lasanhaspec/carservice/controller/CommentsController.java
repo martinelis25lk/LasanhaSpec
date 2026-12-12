@@ -32,8 +32,12 @@ public class CommentsController {
     }
 
     @GetMapping
-    public ResponseEntity<List<CommentDTO>> list(@PathVariable Long issueId) {
-        return ResponseEntity.ok(commentService.listComments(issueId));
+    public ResponseEntity<List<CommentDTO>> list(
+            @PathVariable Long issueId,
+            Authentication authentication
+    ) {
+        String email = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(commentService.listComments(issueId, email));
     }
 
     @DeleteMapping("/{commentId}")

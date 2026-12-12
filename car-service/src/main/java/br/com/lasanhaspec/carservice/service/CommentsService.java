@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -65,9 +66,17 @@ public class CommentsService {
     }
 
     public List<CommentDTO> listComments(Long chronicIssueId) {
+        return listComments(chronicIssueId, null);
+    }
+
+    public List<CommentDTO> listComments(Long chronicIssueId, String requesterEmail) {
 
         ChronicIssue issue = chronicIssueRepository.findById(chronicIssueId)
                 .orElseThrow(() -> new ResourceNotFoundException("Chronic issue not found"));
+
+        User requester = requesterEmail == null
+                ? null
+                : userRepository.findByEmail(requesterEmail).orElse(null);
 
         List<Comments> all = commentRepository.findByChronicIssueIdOrderByCreatedAtAsc(chronicIssueId);
 
@@ -79,15 +88,15 @@ public class CommentsService {
         List<Comments> roots = all.stream().filter(c -> c.getParentComment() == null).toList();
 
         return roots.stream()
-                .map(root -> buildTree(root, issue, childrenByParentId))
+                .map(root -> buildTree(root, issue, childrenByParentId, requester))
                 .toList();
     }
 
-    private CommentDTO buildTree(Comments comment, ChronicIssue issue, Map<Long, List<Comments>> childrenByParentId) {
-        CommentDTO dto = toDTO(comment, issue);
+    private CommentDTO buildTree(Comments comment, ChronicIssue issue, Map<Long, List<Comments>> childrenByParentId, User requester) {
+        CommentDTO dto = toDTO(comment, issue, requester);
         List<Comments> children = childrenByParentId.getOrDefault(comment.getId(), List.of());
         List<CommentDTO> replies = children.stream()
-                .map(child -> buildTree(child, issue, childrenByParentId))
+                .map(child -> buildTree(child, issue, childrenByParentId, requester))
                 .collect(Collectors.toList());
         dto.setReplies(replies);
         return dto;
@@ -111,21 +120,36 @@ public class CommentsService {
         commentRepository.delete(comment);
     }
 
-    private CommentDTO toDTO(Comments comment, ChronicIssue issue) {
+    private CommentDTO toDTO(Comments comment, ChronicIssue issue, User requester) {
         CommentDTO dto = new CommentDTO();
         dto.setId(comment.getId());
         dto.setAuthorId(comment.getUser().getId());
         dto.setAuthorName(comment.getUser().getFullName());
-        dto.setAuthorUsername(comment.getUser().getUsername());
+        dto.setAuthorUsername(resolveHandle(comment.getUser()));
         dto.setContent(comment.getContent());
         dto.setCreatedAt(comment.getCreatedAt());
         dto.setOwnsVehicle(userVehicleRepository.existsByUserIdAndVehicleCatalogModelId(
                 comment.getUser().getId(), issue.getVehicleCatalogModel().getId()));
 
+        boolean isAuthor = requester != null && Objects.equals(comment.getUser().getId(), requester.getId());
+        boolean isAdmin = requester != null && requester.getRole() == Role.ROLE_ADMIN;
+        dto.setCanDelete(isAuthor || isAdmin);
+
         if (comment.getParentComment() != null) {
-            dto.setParentAuthorUsername(comment.getParentComment().getUser().getUsername());
+            dto.setParentAuthorUsername(resolveHandle(comment.getParentComment().getUser()));
         }
 
         return dto;
+    }
+
+    private String resolveHandle(User user) {
+        if (user == null) {
+            return null;
+        }
+        String handle = user.getHandle();
+        if (handle != null && !handle.isBlank()) {
+            return handle;
+        }
+        return user.getId() != null ? "usuario_" + user.getId() : "usuario";
     }
 }

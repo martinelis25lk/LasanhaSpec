@@ -127,11 +127,14 @@ public class UserVehicleService {
         UserVehicle vehicle = userVehicleRepository.findById(vehicleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found"));
 
-        if (!vehicle.getUserId().equals(user.getId())) {
+        boolean isOwner = Objects.equals(vehicle.getUserId(), user.getId());
+        if (!isOwner && !Boolean.TRUE.equals(vehicle.getActive())) {
             throw new BusinessException("You do not have permission to access this vehicle");
         }
 
-        return VehicleCardMapper.toDTO(vehicle);
+        VehicleCardDTO dto = VehicleCardMapper.toDTO(vehicle);
+        dto.setOwnedByCurrentUser(isOwner);
+        return dto;
     }
 
 
@@ -294,7 +297,11 @@ public class UserVehicleService {
                 userVehicleRepository.findByUserId(user.getId());
 
         return vehicles.stream()
-                .map(VehicleCardMapper::toDTO)
+                .map(v -> {
+                    VehicleCardDTO dto = VehicleCardMapper.toDTO(v);
+                    dto.setOwnedByCurrentUser(true);
+                    return dto;
+                })
                 .toList();
     }
 
@@ -316,9 +323,21 @@ public class UserVehicleService {
 
 
     public List<VehicleCardDTO> getFeedVehicles(){
+        return getFeedVehicles(null);
+    }
+
+    public List<VehicleCardDTO> getFeedVehicles(String email){
+        Long currentUserId = email == null
+                ? null
+                : userRepository.findByEmail(email).map(User::getId).orElse(null);
+
         return userVehicleRepository.findFeedVehiclesWithImages()
                 .stream()
-                .map(VehicleCardMapper::toDTO)
+                .map(v -> {
+                    VehicleCardDTO dto = VehicleCardMapper.toDTO(v);
+                    dto.setOwnedByCurrentUser(currentUserId != null && Objects.equals(v.getUserId(), currentUserId));
+                    return dto;
+                })
                 .toList();
 
     }

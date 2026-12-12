@@ -19,6 +19,11 @@ spring:
   flyway:
     enabled: false
 
+  security:
+    user:
+      name: ${MARKET_SERVICE_USER:market_internal}
+      password: ${MARKET_SERVICE_PASSWORD:REDACTED_PASSWORD}
+
 management:
   endpoints:
     web:

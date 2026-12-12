@@ -58,11 +58,13 @@ class CommentsServiceTest {
         regularUser = new User();
         regularUser.setId(1L);
         regularUser.setEmail("user@test.com");
+        regularUser.setUsername("piloto_regular");
         regularUser.setRole(Role.ROLE_USER);
 
         adminUser = new User();
         adminUser.setId(2L);
         adminUser.setEmail("admin@test.com");
+        adminUser.setUsername("admin_handle");
         adminUser.setRole(Role.ROLE_ADMIN);
 
         issue = new ChronicIssue();
@@ -288,6 +290,46 @@ class CommentsServiceTest {
 
         assertThrows(ResourceNotFoundException.class,
                 () -> commentsService.listComments(10L));
+    }
+
+    @Test
+    void shouldExposeHandleInsteadOfEmailAndSetCanDeletePerRequester() {
+        Comments root = new Comments();
+        root.setId(1L);
+        root.setUser(regularUser);
+        root.setChronicIssue(issue);
+        root.setContent("raiz");
+
+        Comments reply = new Comments();
+        reply.setId(2L);
+        reply.setUser(adminUser);
+        reply.setChronicIssue(issue);
+        reply.setContent("resposta");
+        reply.setParentComment(root);
+
+        when(chronicIssueRepository.findById(10L)).thenReturn(Optional.of(issue));
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(regularUser));
+        when(userRepository.findByEmail("admin@test.com")).thenReturn(Optional.of(adminUser));
+        when(commentsRepository.findByChronicIssueIdOrderByCreatedAtAsc(10L))
+                .thenReturn(List.of(root, reply));
+        when(userVehicleRepository.existsByUserIdAndVehicleCatalogModelId(any(), any()))
+                .thenReturn(false);
+
+        List<CommentDTO> userView = commentsService.listComments(10L, "user@test.com");
+        CommentDTO rootForUser = userView.get(0);
+        CommentDTO replyForUser = rootForUser.getReplies().get(0);
+
+        assertEquals("piloto_regular", rootForUser.getAuthorUsername());
+        assertFalse(rootForUser.getAuthorUsername().contains("@"));
+        assertTrue(rootForUser.isCanDelete());
+
+        assertEquals("admin_handle", replyForUser.getAuthorUsername());
+        assertEquals("piloto_regular", replyForUser.getParentAuthorUsername());
+        assertFalse(replyForUser.isCanDelete());
+
+        List<CommentDTO> adminView = commentsService.listComments(10L, "admin@test.com");
+        assertTrue(adminView.get(0).isCanDelete());
+        assertTrue(adminView.get(0).getReplies().get(0).isCanDelete());
     }
 
     // ---------- deleteComment ----------
