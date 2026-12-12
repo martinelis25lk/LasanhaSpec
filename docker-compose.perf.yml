@@ -1,0 +1,36 @@
+services:
+  postgres-perf:
+    image: postgres:15
+    container_name: lasanhaspec-postgres-perf
+    environment:
+      POSTGRES_DB: lasanhaspec_perf
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - pg_stat_statements.max=10000
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_perf_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d lasanhaspec_perf"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  car-service:
+    environment:
+      DB_URL: jdbc:postgresql://postgres-perf:5432/lasanhaspec_perf
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+    depends_on:
+      postgres-perf:
+        condition: service_healthy
+
+volumes:
+  postgres_perf_data:

@@ -47,3 +47,7 @@ dist/
 
 # Uploads locais (profile local)
 uploads/
+
+# Dumps de banco de performance
+seed/dumps/
+*.dump
