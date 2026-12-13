@@ -25,12 +25,84 @@ services:
       retries: 10
 
   car-service:
+    build: ./car-service
+    container_name: lasanhaspec-car-service-perf
+    cpus: 2.0
+    mem_limit: 1g
+    ports:
+      - "8080:8080"
     environment:
+      SPRING_PROFILES_ACTIVE: perf
+      JAVA_TOOL_OPTIONS: "-Xms512m -Xmx512m"
       DB_URL: jdbc:postgresql://postgres-perf:5432/lasanhaspec_perf
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+      MARKET_SERVICE_URL: ${MARKET_SERVICE_URL:-http://host.docker.internal:8081}
+      MARKET_SERVICE_USER: ${MARKET_SERVICE_USER:-market_internal}
+      MARKET_SERVICE_PASSWORD: ${MARKET_SERVICE_PASSWORD:-REDACTED_PASSWORD}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     depends_on:
       postgres-perf:
         condition: service_healthy
 
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: lasanhaspec-postgres-exporter
+    environment:
+      DATA_SOURCE_URI: "postgres-perf:5432/lasanhaspec_perf?sslmode=disable"
+      DATA_SOURCE_USER: ${POSTGRES_USER}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD}
+    ports:
+      - "9187:9187"
+    depends_on:
+      postgres-perf:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: lasanhaspec-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_perf_data:/prometheus
+    depends_on:
+      car-service:
+        condition: service_healthy
+      postgres-exporter:
+        condition: service_started
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: lasanhaspec-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/json/lasanhaspec-v1-baseline.json
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana_perf_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 volumes:
   postgres_perf_data:
+  prometheus_perf_data:
+  grafana_perf_data:

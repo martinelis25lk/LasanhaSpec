@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 @Configuration
-@Profile("local")
+@Profile({"local", "perf"})
 public class LocalStorageWebConfig implements WebMvcConfigurer {
 
     private final Path uploadDir;

@@ -17,7 +17,7 @@ import java.io.UncheckedIOException;
 import java.util.UUID;
 
 @Service
-@Profile("!local")
+@Profile("!local & !perf")
 public class S3StorageService implements StorageService {
 
     private final S3Client s3Client;

@@ -2,6 +2,7 @@ package br.com.lasanhaspec.carservice.config;
 
 
 import br.com.lasanhaspec.carservice.filter.JwtAuthFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -23,13 +24,16 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
+    private final boolean prometheusPublicAccess;
 
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter,
-                          UserDetailsService userDetailsService) {
+                          UserDetailsService userDetailsService,
+                          @Value("${management.prometheus.public-access:false}") boolean prometheusPublicAccess) {
 
         this.jwtAuthFilter = jwtAuthFilter;
         this.userDetailsService = userDetailsService;
+        this.prometheusPublicAccess = prometheusPublicAccess;
     }
 
 
@@ -50,27 +54,30 @@ public class SecurityConfig {
                             );
                         })
                 )
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/**", "/swagger-ui/**",
-                                "/v3/api-docs/**", "/actuator/health").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/auth/**", "/swagger-ui/**",
+                            "/v3/api-docs/**", "/actuator/health").permitAll();
+                    if (prometheusPublicAccess) {
+                        auth.requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll();
+                    }
+                    auth.requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
 
 
 
-                        .requestMatchers(HttpMethod.DELETE, "/chronic-issues/*/comments/*").authenticated()
-                        .requestMatchers(HttpMethod.PATCH, "/chronic-issues/*/approve").hasAuthority("ROLE_ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/chronic-issues/*/reject").hasAuthority("ROLE_ADMIN")
+                            .requestMatchers(HttpMethod.DELETE, "/chronic-issues/*/comments/*").authenticated()
+                            .requestMatchers(HttpMethod.PATCH, "/chronic-issues/*/approve").hasAuthority("ROLE_ADMIN")
+                            .requestMatchers(HttpMethod.PATCH, "/chronic-issues/*/reject").hasAuthority("ROLE_ADMIN")
 
-                        .requestMatchers(HttpMethod.POST,  "/catalog/vehicles/**").hasAuthority("ROLE_ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/catalog/vehicles/**").hasAuthority("ROLE_ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/catalog/vehicles/**").hasAuthority("ROLE_ADMIN")
+                            .requestMatchers(HttpMethod.POST,  "/catalog/vehicles/**").hasAuthority("ROLE_ADMIN")
+                            .requestMatchers(HttpMethod.DELETE, "/catalog/vehicles/**").hasAuthority("ROLE_ADMIN")
+                            .requestMatchers(HttpMethod.PUT, "/catalog/vehicles/**").hasAuthority("ROLE_ADMIN")
 
 
-                        .requestMatchers(HttpMethod.PUT, "/chronic-issues/**").hasAuthority("ROLE_ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/chronic-issues/**").hasAuthority("ROLE_ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/user-vehicles").hasAuthority("ROLE_ADMIN")
-                        .anyRequest().authenticated()
-                )
+                            .requestMatchers(HttpMethod.PUT, "/chronic-issues/**").hasAuthority("ROLE_ADMIN")
+                            .requestMatchers(HttpMethod.DELETE, "/chronic-issues/**").hasAuthority("ROLE_ADMIN")
+                            .requestMatchers(HttpMethod.GET, "/user-vehicles").hasAuthority("ROLE_ADMIN")
+                            .anyRequest().authenticated();
+                })
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
