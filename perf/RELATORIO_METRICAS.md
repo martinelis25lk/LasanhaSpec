@@ -36,7 +36,8 @@ Registro comparativo da evolução de performance, escalabilidade e integridade 
 | **Baseline V1** | Smoke Test (`3 VUs`, `45s`) | `4,34 req/s` | `108 ms` | `1,99 s` | `4,08 s` | `0,00%` | `2.210 /s` | `66.010` queries N+1 em `vehicle_images` (`93%` do tempo de DB) |
 | **Baseline V1** | Concorrência de Votos (`50 VUs × 1`) | `21,40 req/s` | `1,16 s` *(voto)* | `1,28 s` *(voto)* | `1,28 s` *(voto)* | `0,00%` (`50×200`) | — | **46 lost updates em 50 votos (`92%` perdidos)**: coluna `334` vs. real `380` |
 | **Baseline V1** | Carga Realista (`2→6→12 iters/s`, `2m`) | `6,42 req/s` (`0` dropped) | `55,06 ms` | `1,47 s` | `1,79 s` | `0,00%` | `7.440 /s` *(15s)* | `349.370` queries N+1 em `vehicle_images` (`1,48 bi` tuplas), Feed `p95 1,76 s`, Hikari `8/10`, GC max `127 ms` |
-| *Otimização 1* | *Índices em FKs + Controle de Concorrência (Votos)* | *Pendente* | *—* | *—* | *—* | *—* | *—* | *Meta: 0 lost updates e eliminação de Seq Scans em FKs* |
+| **Otimização #01** | Concorrência de Votos (`50 VUs × 1`) | `20,22 req/s` | `1,12 s` *(voto)* | `1,33 s` *(voto)* | `1,34 s` *(voto)* | `0,00%` (`50×200`) | — | **0 lost updates em 50 votos (`100%` íntegro)**: coluna `380` vs. real `380` *(46→0)* |
+| **Otimização #01** | Carga Realista (`2→6→12 iters/s`, `2m`) | `6,55 req/s` (`0` dropped) | `39,12 ms` (`-29%`) | `431 ms` (`-71%`) | `698 ms` (`-61%`) | `0,00%` | `743 /s` (`-90%`) | `vehicle_images` DB time `-96,7%` (`124,6 s→4,1 s`), `6.734 Index Scans/s`, Feed `p95 564 ms`, Hikari `4/10` |
 | *Otimização 2* | *Remoção de N+1 + Paginação (Feed / Crônicos / Comentários)* | *Pendente* | *—* | *—* | *—* | *—* | *—* | *Meta: queda drástica em queries/req, payload e p95/p99* |
 | *Otimização 3* | *Tuning JVM / Pool / Cache de Leitura (se necessário)* | *Pendente* | *—* | *—* | *—* | *—* | *—* | *Validação final sob carga alta e massa `seed_large`* |
 
@@ -75,3 +76,26 @@ Registro comparativo da evolução de performance, escalabilidade e integridade 
   3. `user_vehicles` join `vehicle_models` (checagem N+1 de dono por comentário): `11.924` calls · `2.406,38 ms` (`0,20 ms` média).
   4. `chronic_issues` (N+1 por modelo em `/chronic-issues/models`): `7.938` calls · `1.411,09 ms` (`0,18 ms` média).
   5. `comments` join `chronic_issues` (sem paginação nem índice em `issue_id`): `136` calls · `406,94 ms` (`2,99 ms` média) · `11.924` rows.
+
+### 4.4 Otimização #01 — Índices B-Tree em FKs (`V4`) + Updates Atômicos em Votos
+- **Escopo isolado:** migration `V4__add_fk_indexes.sql` (15 índices B-Tree sem duplicar `uk_issue_vote_user` nem `uk_issue_occurrence_vehicle`, cujo prefixo esquerdo já cobre `issue_id`) + remoção de *read-modify-write* em `IssueVoteService` / `ChronicIssueRepository` via `@Modifying` SQL atômico com tratamento de `DataIntegrityViolationException` e atualização condicional em `issue_votes`. N+1 e paginação mantidos intactos.
+- **Cenário A — Concorrência nos Votos (`50 VUs × 1`, `issue_id = 11`):**
+  - Resultado k6: `50/50` checks (`100%`), **`50` × `2xx` / `0` × `4xx` / `0` × `5xx`**, latência do voto `p50 = 1,12 s`, `p95 = 1,33 s`, `p99 = 1,34 s` (global com logins: `p50 = 410,6 ms`, `p95 = 1,33 s`, `p99 = 1,34 s`).
+  - **Integridade:** `chronic_issues.useful_votes` foi de `330 → 380` vs. `COUNT(*) issue_votes = 380` — **`0` lost updates** (antes: `46` perdidos / `92%`).
+  - *Achado lateral (cold-start):* na primeira execução logo após boot frio, 1 de 50 threads disparou `NoSuchElementException` em `jjwt 0.12.3` (`DefaultJwtParserBuilder.build()` / `ServiceLoader` não thread-safe antes de chegar ao `IssueVoteService`, com `379/379` íntegros nos 49 que entraram). Recomenda-se cachear `JwtParser` como singleton em `JwtService` em rodada futura.
+- **Cenário B — Carga Realista (`2→6→12 iters/s`, `2m`, `V4` + `ANALYZE`):**
+  - Resultado k6: `1.564/1.564` checks (`100%`), `0%` erro (`803` requests, `645` iterações, `0` `dropped_iterations`, pico `5` VUs ativos contra `13` no Baseline), throughput `6,55 req/s`, **`p50 = 39,12 ms` (`-28,9%`)**, **`p95 = 431,21 ms` (`-70,7%`)**, **`p99 = 698,22 ms` (`-61,0%`)**.
+  - **Métricas por endpoint (k6 / Prometheus p95):**
+    - `GET /user-vehicles/feed` (35%): k6 `p50 340 ms` / `p95 568 ms` / `p99 898 ms` · Prometheus `p95 564 ms` *(antes `1,759 s`, `-67,9%`)*
+    - `GET /chronic-issues/{issueId}/comments` (20%): k6 `p50 24,2 ms` / `p95 214 ms` / `p99 987 ms` *(max `2,18 s`)* · Prometheus `p95 218 ms` *(antes `293 ms`, `-25,6%`)*
+    - `GET /chronic-issues/models` (20%): k6 `p50 54,3 ms` / `p95 122 ms` / `p99 246 ms` · Prometheus `p95 135 ms` *(antes `148 ms`, `-8,8%`)*
+    - `GET /chronic-issues/models/{id}` (20%): k6 `p50 7,8 ms` / `p95 15,7 ms` / `p99 51,7 ms` · Prometheus `p95 14 ms` *(antes `18 ms`)*
+    - `GET /catalog/vehicles` (25%): k6 `p50 7,1 ms` / `p95 14,0 ms` / `p99 23,7 ms` · Prometheus `p95 12 ms` *(antes `14 ms`)*
+  - **Infraestrutura (Prometheus):** `HikariCP Active` pico `4/10` *(`-50%`, `Pending` `0`)*, `Tomcat Busy` pico `5` *(`-50%`)*, `GC Pause` max `125 ms` (taxa pico `6,2 ms/s`, `-79,7%`, Heap pico `178 MB`), **`Seq Scans/s` pico `743 /s` (`-90,0%`)** vs. **`Index Scans/s` pico `6.734 /s` (`+2.893%`)**, Cache Hit Ratio mín. `99,98%`.
+  - **Top 5 `pg_stat_statements` e próximo gargalo:**
+    1. `vehicle_images` (`where user_vehicle_id=$1`): `347.760` calls · **`4.142,83 ms`** (`0,01 ms` média — queda de **`-96,7%`** sobre `124.648 ms`; `347.814` Index Scans).
+    2. `user_vehicles` (Feed sem paginação): `216` calls · `2.786,58 ms` (`12,90 ms` média) · `347.760` rows.
+    3. `chronic_issues` (N+1 por modelo): `8.631` calls · `636,73 ms` (`0,07 ms` média — `-54,9%`; `9.162` Index Scans).
+    4. `user_vehicles` + `vehicle_models` (N+1 de dono nos comentários): `11.199` calls · **`153,03 ms`** (`0,01 ms` média — `-93,6%`; `11.361` Index Scans).
+    5. `vehicle_models` (listagem `/chronic-issues/models`): `137` calls · `102,21 ms` (`0,75 ms` média) · `comments` saiu do Top 5 (`125` Index Scans).
+    - **Diagnóstico para Otimização #02:** o tempo no PostgreSQL despencou `~30×`, mas o Feed ainda leva `p95 = 564 ms` devido aos `1.610` round-trips JDBC/req (N+1) e serialização de `~1 MB/req` sem paginação (`225 MB` trafegados em 2 min).

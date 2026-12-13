@@ -1,7 +1,6 @@
 package br.com.lasanhaspec.carservice.service;
 
 
-import br.com.lasanhaspec.carservice.domain.enums.IssueStatus;
 import br.com.lasanhaspec.carservice.domain.enums.VoteType;
 import br.com.lasanhaspec.carservice.domain.models.ChronicIssue;
 import br.com.lasanhaspec.carservice.domain.models.IssueVote;
@@ -13,6 +12,7 @@ import br.com.lasanhaspec.carservice.repository.IssueVoteRepository;
 import br.com.lasanhaspec.carservice.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,18 +26,13 @@ public class IssueVoteService {
     private final UserRepository userRepository;
     private static final Logger log = LoggerFactory.getLogger(IssueVoteService.class);
 
-
-
     public IssueVoteService(IssueVoteRepository issueVoteRepository,
                             ChronicIssueRepository chronicIssueRepository,
-                            UserRepository userRepository){
-
+                            UserRepository userRepository) {
         this.issueVoteRepository = issueVoteRepository;
         this.chronicIssueRepository = chronicIssueRepository;
         this.userRepository = userRepository;
     }
-
-
 
     @Transactional
     public void vote(Long issueId, String email, VoteType voteType) {
@@ -53,55 +48,70 @@ public class IssueVoteService {
                 issueVoteRepository.findByIssueIdAndUserId(issueId, userId);
 
         if (existingVote.isEmpty()) {
-
             IssueVote newIssueVote = new IssueVote();
             newIssueVote.setIssue(chronicIssue);
             newIssueVote.setUserId(userId);
             newIssueVote.setVoteType(voteType);
-            issueVoteRepository.save(newIssueVote);
 
-            if (voteType == VoteType.USEFUL) {
-                chronicIssue.setUsefulVotes(chronicIssue.getUsefulVotes() + 1);
-            } else {
-                chronicIssue.setNotUsefulVotes(chronicIssue.getNotUsefulVotes() + 1);
+            try {
+                issueVoteRepository.saveAndFlush(newIssueVote);
+            } catch (DataIntegrityViolationException ex) {
+                log.warn("Concurrent duplicate vote detected for issue {} by user {}", issueId, userId);
+                throw new BusinessException("You have already voted on this issue");
             }
 
+            if (voteType == VoteType.USEFUL) {
+                chronicIssueRepository.incrementUsefulVotes(issueId);
+            } else {
+                chronicIssueRepository.incrementNotUsefulVotes(issueId);
+            }
+            return;
+        }
+
+        IssueVote vote = existingVote.get();
+        VoteType previousType = vote.getVoteType();
+
+        if (previousType == voteType) {
+            throw new BusinessException("You have already voted this way on this issue");
+        }
+
+        int updated = issueVoteRepository.updateVoteTypeIfMatches(vote.getId(), previousType, voteType);
+        if (updated == 0) {
+            log.warn("Concurrent vote change detected for issue {} by user {}", issueId, userId);
+            throw new BusinessException("You have already voted this way on this issue");
+        }
+
+        if (previousType == VoteType.USEFUL) {
+            chronicIssueRepository.swapUsefulToNotUseful(issueId);
         } else {
-
-            IssueVote vote = existingVote.get();
-
-            if (vote.getVoteType() == voteType) {
-                throw new BusinessException("You have already voted this way on this issue");
-            }
-
-            if (vote.getVoteType() == VoteType.USEFUL) {
-                chronicIssue.setUsefulVotes(chronicIssue.getUsefulVotes() - 1);
-            } else {
-                chronicIssue.setNotUsefulVotes(chronicIssue.getNotUsefulVotes() - 1);
-            }
-
-            if (voteType == VoteType.USEFUL) {
-                chronicIssue.setUsefulVotes(chronicIssue.getUsefulVotes() + 1);
-            } else {
-                chronicIssue.setNotUsefulVotes(chronicIssue.getNotUsefulVotes() + 1);
-            }
-
-            vote.setVoteType(voteType);
-            issueVoteRepository.save(vote);
+            chronicIssueRepository.swapNotUsefulToUseful(issueId);
         }
-
-        if (chronicIssue.getUsefulVotes() >= 10
-                && chronicIssue.getStatus() == IssueStatus.PENDING) {
-            chronicIssue.setStatus(IssueStatus.IN_REVIEW);
-
-            log.info("Chronic issue {} promoted to IN_REVIEW with {} useful votes",
-                    chronicIssue.getId(), chronicIssue.getUsefulVotes());
-        }
-
-        chronicIssueRepository.save(chronicIssue);
     }
 
+    @Transactional
+    public void removeVote(Long issueId, String email) {
+        if (!chronicIssueRepository.existsById(issueId)) {
+            throw new ResourceNotFoundException("Issue not found");
+        }
 
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        IssueVote vote = issueVoteRepository.findByIssueIdAndUserId(issueId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Vote not found"));
+
+        VoteType previousType = vote.getVoteType();
+        int deleted = issueVoteRepository.deleteByIdAndVoteType(vote.getId(), previousType);
+        if (deleted == 0) {
+            return;
+        }
+
+        if (previousType == VoteType.USEFUL) {
+            chronicIssueRepository.decrementUsefulVotes(issueId);
+        } else {
+            chronicIssueRepository.decrementNotUsefulVotes(issueId);
+        }
+    }
 }
 
 
