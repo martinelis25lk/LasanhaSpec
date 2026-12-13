@@ -11,7 +11,8 @@ export const options = {
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
   thresholds: {
     http_req_failed: ['rate<0.01'],
-    checks: ['rate>0.99'],
+    http_req_duration: ['p(95)<200'],
+    checks: ['rate==1.0'],
   },
 };
 

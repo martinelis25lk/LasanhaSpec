@@ -1,0 +1,38 @@
+jenkins:
+  systemMessage: "LasanhaSpec Local CI & Performance Gate (JCasC)"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "${JENKINS_ADMIN_PASSWORD:-admin}"
+          name: "Administrador Local"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+security:
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: false
+
+unclassified:
+  location:
+    url: "http://localhost:8082/"
+    adminAddress: "admin@lasanhaspec.local"
+
+jobs:
+  - script: |
+      pipelineJob('lasanhaspec-ci-perf') {
+        displayName('LasanhaSpec - CI & Performance Gate')
+        description('Pipeline declarativa local: Backend Tests (Maven) + Frontend Build (Vite/TS) + k6 Performance Gate + Snapshot Prometheus')
+        logRotator {
+          numToKeep(20)
+        }
+        definition {
+          cps {
+            sandbox(true)
+            script(new File('/workspace-repo/Jenkinsfile').text)
+          }
+        }
+      }

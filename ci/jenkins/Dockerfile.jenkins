@@ -1,0 +1,48 @@
+FROM maven:3.9.9-eclipse-temurin-17 AS maven_stage
+FROM grafana/k6:latest AS k6_stage
+
+FROM jenkins/jenkins:lts-jdk17
+
+USER root
+
+# Utilitarios base + Node.js 20 LTS
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      curl \
+      gnupg \
+      jq \
+      rsync \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+       | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" \
+       > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# Apache Maven 3.9.9 (usa o JDK 17 da imagem base do Jenkins)
+COPY --from=maven_stage /usr/share/maven /opt/maven
+ENV MAVEN_HOME=/opt/maven
+ENV PATH="${MAVEN_HOME}/bin:${PATH}"
+
+# Binario oficial do k6
+COPY --from=k6_stage /usr/bin/k6 /usr/local/bin/k6
+RUN chmod +x /usr/local/bin/k6
+
+# Verifica versoes instaladas
+RUN mvn --version && node --version && npm --version && k6 version && jq --version && curl --version | head -n 1
+
+# Permite git em diretorios montados do host e prepara diretorios de cache com permissao do usuario jenkins
+RUN git config --system --add safe.directory '*' \
+    && mkdir -p /opt/maven-repo /opt/npm-cache /var/jenkins_home/casc_configs \
+    && chown -R jenkins:jenkins /opt/maven-repo /opt/npm-cache /var/jenkins_home
+
+USER jenkins
+
+ENV JAVA_OPTS="-Djenkins.install.runSetupWizard=false"
+ENV CASC_JENKINS_CONFIG="/var/jenkins_home/casc_configs/casc.yaml"
+
+# Pre-instala plugins essenciais
+COPY --chown=jenkins:jenkins plugins.txt /usr/share/jenkins/ref/plugins.txt
+RUN jenkins-plugin-cli --plugin-file /usr/share/jenkins/ref/plugins.txt

@@ -1,0 +1,40 @@
+services:
+  jenkins:
+    build:
+      context: ./ci/jenkins
+      dockerfile: Dockerfile.jenkins
+    container_name: lasanhaspec-jenkins
+    ports:
+      - "8082:8080"
+    environment:
+      JENKINS_ADMIN_PASSWORD: admin
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false -Xms512m -Xmx1024m"
+      CASC_JENKINS_CONFIG: /var/jenkins_home/casc_configs/casc.yaml
+      MAVEN_OPTS: "-Dmaven.repo.local=/opt/maven-repo"
+      NPM_CONFIG_CACHE: /opt/npm-cache
+      CAR_SERVICE_URL: http://car-service:8080
+      PROMETHEUS_URL: http://prometheus:9090
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - jenkins_m2:/opt/maven-repo
+      - jenkins_npm:/opt/npm-cache
+      - ./ci/jenkins/casc.yaml:/var/jenkins_home/casc_configs/casc.yaml:ro
+      - .:/workspace-repo:ro
+    networks:
+      - lasanhaspec_perf_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/login >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 45s
+
+volumes:
+  jenkins_home:
+  jenkins_m2:
+  jenkins_npm:
+
+networks:
+  lasanhaspec_perf_net:
+    external: true
+    name: lasanhaspec_default

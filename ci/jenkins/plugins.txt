@@ -1,0 +1,7 @@
+configuration-as-code
+job-dsl
+workflow-aggregator
+git
+junit
+pipeline-stage-view
+timestamper
