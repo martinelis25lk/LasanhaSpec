@@ -64,6 +64,7 @@ Frontend em `localhost:5173`, `car-service` em `localhost:8080`, `market-service
 - Catálogo de veículos, navegável por marca
 - Problemas crônicos com votação
 - Suíte de testes (JUnit + Mockito) cobrindo as camadas de serviço e autorização
+- Benchmark de performance e observabilidade (k6 + Prometheus + Grafana) — [Relatório de Métricas](perf/RELATORIO_METRICAS.md)
 
 **Em desenvolvimento:**
 - Feed social
