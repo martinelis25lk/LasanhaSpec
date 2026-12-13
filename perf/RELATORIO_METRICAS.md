@@ -38,7 +38,8 @@ Registro comparativo da evolução de performance, escalabilidade e integridade 
 | **Baseline V1** | Carga Realista (`2→6→12 iters/s`, `2m`) | `6,42 req/s` (`0` dropped) | `55,06 ms` | `1,47 s` | `1,79 s` | `0,00%` | `7.440 /s` *(15s)* | `349.370` queries N+1 em `vehicle_images` (`1,48 bi` tuplas), Feed `p95 1,76 s`, Hikari `8/10`, GC max `127 ms` |
 | **Otimização #01** | Concorrência de Votos (`50 VUs × 1`) | `20,22 req/s` | `1,12 s` *(voto)* | `1,33 s` *(voto)* | `1,34 s` *(voto)* | `0,00%` (`50×200`) | — | **0 lost updates em 50 votos (`100%` íntegro)**: coluna `380` vs. real `380` *(46→0)* |
 | **Otimização #01** | Carga Realista (`2→6→12 iters/s`, `2m`) | `6,55 req/s` (`0` dropped) | `39,12 ms` (`-29%`) | `431 ms` (`-71%`) | `698 ms` (`-61%`) | `0,00%` | `743 /s` (`-90%`) | `vehicle_images` DB time `-96,7%` (`124,6 s→4,1 s`), `6.734 Index Scans/s`, Feed `p95 564 ms`, Hikari `4/10` |
-| *Otimização 2* | *Remoção de N+1 + Paginação (Feed / Crônicos / Comentários)* | *Pendente* | *—* | *—* | *—* | *—* | *—* | *Meta: queda drástica em queries/req, payload e p95/p99* |
+| **Otimização #02** | Concorrência de Votos **a frio** (`50 VUs × 1`) | `16,81 req/s` | `1,25 s` *(voto)* | `1,56 s` *(voto)* | `1,56 s` *(voto)* | `0,00%` (`50×200`) | — | **0 lost updates (`380/380`) + 0 erros em cold-start** (`JwtParser` cacheado em `JwtService`) |
+| **Otimização #02** | Carga Realista (`2→6→12 iters/s`, `2m`) | `6,61 req/s` (`0` dropped) | `11,98 ms` (`-78%`) | `26,04 ms` (`-98,2%`) | `78,22 ms` (`-95,6%`) | `0,00%` | `32,4 /s` (`-99,6%`) | **`3.142` queries totais (`-99,2%`), `1,02 s` DB total, `16 MB` tráfego (`-92,9%`), Feed `p95 23 ms`, Hikari `1/10`, `0` `HHH90003004`** |
 | *Otimização 3* | *Tuning JVM / Pool / Cache de Leitura (se necessário)* | *Pendente* | *—* | *—* | *—* | *—* | *—* | *Validação final sob carga alta e massa `seed_large`* |
 
 ---
@@ -99,3 +100,29 @@ Registro comparativo da evolução de performance, escalabilidade e integridade 
     4. `user_vehicles` + `vehicle_models` (N+1 de dono nos comentários): `11.199` calls · **`153,03 ms`** (`0,01 ms` média — `-93,6%`; `11.361` Index Scans).
     5. `vehicle_models` (listagem `/chronic-issues/models`): `137` calls · `102,21 ms` (`0,75 ms` média) · `comments` saiu do Top 5 (`125` Index Scans).
     - **Diagnóstico para Otimização #02:** o tempo no PostgreSQL despencou `~30×`, mas o Feed ainda leva `p95 = 564 ms` devido aos `1.610` round-trips JDBC/req (N+1) e serialização de `~1 MB/req` sem paginação (`225 MB` trafegados em 2 min).
+
+### 4.5 Otimização #02 — Remoção dos 3 N+1 + Paginação no Feed + Fix `JwtParser`
+- **Escopo:**
+  1. **Feed (`GET /user-vehicles/feed`):** paginação real em SQL (`Pageable`, default `size=20`, `ORDER BY id DESC`) com hidratação em 2 passos (`Page<UserVehicle>` via `EXISTS` sem `JOIN FETCH` de coleção + 1 query em lote `findByUserVehicleIdIn(:ids)`) — **zero warnings `HHH90003004`**; frontend (`FeedPage.tsx` / `vehicleApi.ts`) atualizado com controles de paginação.
+  2. **Comentários (`GET /chronic-issues/{issueId}/comments`):** `JOIN FETCH` de `user`/`parentComment` + 1 query em lote `findOwnerUserIdsByVehicleCatalogModelIdAndUserIdIn` substituindo o N+1 1:1 de posse.
+  3. **Modelos com Crônicos (`GET /chronic-issues/models`):** substituído loop de 62+ queries por 1 única query `findByStatusWithVehicleCatalogModel(APPROVED)` agrupada em memória.
+  4. **Fix `JwtService`:** `JwtParser` cacheado como campo `final` thread-safe no construtor, eliminando a `NoSuchElementException` de cold-start no `ServiceLoader` do `jjwt 0.12.3`.
+- **Cenário A a frio — Concorrência nos Votos (`50 VUs × 1`, sem warmup, `issue_id = 11`):**
+  - Resultado k6: `50/50` checks (`100%`), **`50` × `2xx` / `0` × `4xx` / `0` × `5xx`**, latência do voto `p50 = 1,25 s`, `p95 = 1,56 s`, `p99 = 1,56 s`.
+  - **Integridade e estabilidade:** `chronic_issues.useful_votes = 380` vs. `COUNT(*) issue_votes = 380` (**`0` lost updates**) e **`0` erros / `NoSuchElementException`** nos logs do `car-service`.
+- **Cenário B — Carga Realista (`2→6→12 iters/s`, `2m`, `V4` + `ANALYZE`):**
+  - Resultado k6: `1.578/1.578` checks (`100%`), `0%` erro (`810` requests, `645` iterações, `0` `dropped_iterations`, pico de apenas **`1` VU ativo** contra `13` no Baseline), throughput `6,61 req/s`, tráfego reduzido de `226 MB` para **`16 MB` (`-92,9%`)**.
+  - Latência global k6: **`p50 = 11,98 ms` (`-78,2%`)**, **`p95 = 26,04 ms` (`-98,2%` — `56×` mais rápido)**, **`p99 = 78,22 ms` (`-95,6%`; `46,73 ms` nas iterações de leitura)**.
+  - **Métricas por endpoint (k6 / Prometheus p95):**
+    - `GET /user-vehicles/feed` (35%): k6 `p50 14,0 ms` / `p95 24,6 ms` / `p99 28,5 ms` · Prometheus **`p95 23 ms`** *(Baseline `1,759 s` → **`-98,7%` / `76×` mais rápido**)*
+    - `GET /chronic-issues/{issueId}/comments` (20%): k6 `p50 13,2 ms` / `p95 29,4 ms` / `p99 50,3 ms` *(max `54 ms`)* · Prometheus **`p95 30 ms`** *(Baseline `293 ms` / p99 `1,66 s` → **`-89,8%` p95 / `-97,0%` p99**)*
+    - `GET /chronic-issues/models` (20%): k6 `p50 10,8 ms` / `p95 18,5 ms` / `p99 25,2 ms` · Prometheus **`p95 17 ms`** *(Baseline `148 ms` → **`-88,5%`**)*
+    - `GET /chronic-issues/models/{id}` (20%): k6 `p50 9,6 ms` / `p95 16,6 ms` / `p99 22,0 ms` · Prometheus `p95 16 ms`
+    - `GET /catalog/vehicles` (25%): k6 `p50 7,7 ms` / `p95 14,7 ms` / `p99 18,0 ms` · Prometheus `p95 13 ms`
+  - **Infraestrutura (Prometheus):** `HikariCP Active` pico **`1/10`** *(`-87,5%`, `Pending 0`)*, `Tomcat Busy` pico **`2`** threads *(`-80%`)*, `GC Pause` caiu para `~4` pausas (`0,8 ms/s` pico, `-97,4%`, Heap pico `174 MB`), **`Seq Scans/s` pico `32,4 /s` (`-99,6%`)** vs. `Index Scans/s` pico `324,4 /s`, Cache Hit Ratio mín. `99,97%`.
+  - **Top 5 `pg_stat_statements` (total geral caiu de `~370k` para `3.142` queries [`-99,2%`] e tempo total de DB de `~131 s` para `1,02 s` [`-99,2%`]):**
+    1. `chronic_issues` + `vehicle_models` (`JOIN FETCH` `/chronic-issues/models`): `144` calls · `320,40 ms` (`2,23 ms` média).
+    2. `user_vehicles` `COUNT(*)` (paginação do Feed): `218` calls · `301,28 ms` (`1,38 ms` média).
+    3. `comments` + `users` + `parentComment` (`JOIN FETCH`): `128` calls · `137,60 ms` (`1,08 ms` média).
+    4. `vehicle_images` (`WHERE user_vehicle_id IN (...)` em lote): `218` calls · **`105,46 ms`** (`0,48 ms` média — contra `349.370` calls / `124.648 ms` no Baseline).
+    5. `users` (lookup do usuário autenticado pelo `JwtAuthFilter`/serviços): `1.321` calls · `44,20 ms` (`0,03 ms` média).

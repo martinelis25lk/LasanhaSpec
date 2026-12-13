@@ -5,7 +5,13 @@ import br.com.lasanhaspec.carservice.domain.models.User;
 import io.jsonwebtoken.JwtException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -31,13 +37,8 @@ class JwtServiceSecurityTest {
 
     @BeforeEach
     void setUp() {
-        jwtService = new JwtService();
-        ReflectionTestUtils.setField(jwtService, "secretKey", VALID_SECRET);
-        ReflectionTestUtils.setField(jwtService, "expiration", 3_600_000L); // 1 hora
-
-        differentKeyService = new JwtService();
-        ReflectionTestUtils.setField(differentKeyService, "secretKey", DIFFERENT_SECRET);
-        ReflectionTestUtils.setField(differentKeyService, "expiration", 3_600_000L);
+        jwtService = new JwtService(VALID_SECRET, 3_600_000L);
+        differentKeyService = new JwtService(DIFFERENT_SECRET, 3_600_000L);
 
         user = new User();
         user.setId(1L);
@@ -134,10 +135,7 @@ class JwtServiceSecurityTest {
 
     @Test
     void expiredTokenIsDetected() {
-        JwtService expiredService = new JwtService();
-        ReflectionTestUtils.setField(expiredService, "secretKey", VALID_SECRET);
-        // Expiração no passado: -1 segundo
-        ReflectionTestUtils.setField(expiredService, "expiration", -1_000L);
+        JwtService expiredService = new JwtService(VALID_SECRET, -1_000L);
 
         String expiredToken = expiredService.generateToken(user);
 
@@ -147,9 +145,7 @@ class JwtServiceSecurityTest {
 
     @Test
     void expiredTokenFailsValidation() {
-        JwtService expiredService = new JwtService();
-        ReflectionTestUtils.setField(expiredService, "secretKey", VALID_SECRET);
-        ReflectionTestUtils.setField(expiredService, "expiration", -1_000L);
+        JwtService expiredService = new JwtService(VALID_SECRET, -1_000L);
 
         String expiredToken = expiredService.generateToken(user);
 
@@ -196,5 +192,25 @@ class JwtServiceSecurityTest {
         // Tentativa de usar o token de A para autenticar B
         assertFalse(jwtService.isTokenValid(tokenForA, userB),
                 "Token de user A não deve ser válido para user B");
+    }
+
+    @Test
+    void concurrentTokenParsingIsThreadSafeOnFreshInstance() throws Exception {
+        JwtService freshService = new JwtService(VALID_SECRET, 3_600_000L);
+        String token = freshService.generateToken(user);
+
+        ExecutorService pool = Executors.newFixedThreadPool(16);
+        try {
+            List<Callable<String>> tasks = new ArrayList<>();
+            for (int i = 0; i < 50; i++) {
+                tasks.add(() -> freshService.extractUserName(token));
+            }
+            List<Future<String>> futures = pool.invokeAll(tasks);
+            for (Future<String> f : futures) {
+                assertEquals("piloto@test.com", f.get());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

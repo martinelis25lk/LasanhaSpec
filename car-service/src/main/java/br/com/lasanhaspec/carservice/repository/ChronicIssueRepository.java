@@ -19,6 +19,15 @@ public interface ChronicIssueRepository extends JpaRepository<ChronicIssue, Long
 
     List<ChronicIssue> findByStatus(IssueStatus status);
 
+    @Query("""
+            SELECT ci
+            FROM Chronic_Issues ci
+            JOIN FETCH ci.vehicleCatalogModel m
+            WHERE ci.status = :status
+            ORDER BY m.id ASC
+            """)
+    List<ChronicIssue> findByStatusWithVehicleCatalogModel(@Param("status") IssueStatus status);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             UPDATE chronic_issues

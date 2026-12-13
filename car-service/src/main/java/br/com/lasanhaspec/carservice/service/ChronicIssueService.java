@@ -9,8 +9,11 @@ import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
 import br.com.lasanhaspec.carservice.repository.*;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -191,19 +194,25 @@ public class ChronicIssueService {
 
 
 
-    //lista todos os modelos q tem cronicos approvados
+    //lista todos os modelos q tem cronicos aprovados em 1 unica query (sem N+1)
     public List<VehicleChronicSummaryDTO> getAllModelsWithIssues() {
+        List<ChronicIssue> approvedIssues =
+                chronicIssueRepository.findByStatusWithVehicleCatalogModel(IssueStatus.APPROVED);
 
-        List<VehicleCatalogModel> models =
-                vehicleCatalogRepository.findModelsWithIssuesByStatus(IssueStatus.APPROVED);
+        if (approvedIssues.isEmpty()) {
+            return List.of();
+        }
 
-        return models.stream().map(model -> {
+        Map<Long, List<ChronicIssue>> issuesByModelId = approvedIssues.stream()
+                .filter(ci -> ci.getVehicleCatalogModel() != null)
+                .collect(Collectors.groupingBy(
+                        ci -> ci.getVehicleCatalogModel().getId(),
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
 
-            List<ChronicIssue> issues =
-                    chronicIssueRepository.findByVehicleCatalogModelIdAndStatus(
-                            model.getId(),
-                            IssueStatus.APPROVED
-                    );
+        return issuesByModelId.values().stream().map(issues -> {
+            VehicleCatalogModel model = issues.get(0).getVehicleCatalogModel();
 
             Double reliabilityScore = reliabilityScoreCalculator.calculate(issues);
             Double criticalFailureRate = calculateCriticalFailureRate(issues);
@@ -225,7 +234,6 @@ public class ChronicIssueService {
             dto.setTopIssueNames(topIssueNames);
 
             return dto;
-
         }).toList();
     }
 

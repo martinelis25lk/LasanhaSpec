@@ -3,6 +3,7 @@ package br.com.lasanhaspec.carservice.service;
 import br.com.lasanhaspec.carservice.domain.models.User;
 import br.com.lasanhaspec.carservice.domain.models.UserVehicle;
 import br.com.lasanhaspec.carservice.domain.models.VehicleCatalogModel;
+import br.com.lasanhaspec.carservice.domain.models.VehicleImage;
 import br.com.lasanhaspec.carservice.dto.CreateUserVehicleDTO;
 import br.com.lasanhaspec.carservice.dto.VehicleCardDTO;
 import br.com.lasanhaspec.carservice.exception.BusinessException;
@@ -17,7 +18,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -120,5 +126,43 @@ class UserVehicleServiceTest {
         assertThrows(BusinessException.class,
                 () -> userVehicleService.deleteVehicleFromAuthenticatedUser(1L, "user@test.com"));
         verify(userVehicleRepository, never()).delete(any());
+    }
+
+    @Test
+    void shouldPaginateFeedAndHydrateImagesInSingleBatchQuery() {
+        UserVehicle ownVehicle = buildVehicle(101L, 1L, true);
+        UserVehicle otherVehicle = buildVehicle(102L, 2L, true);
+
+        VehicleImage img1Secondary = new VehicleImage();
+        img1Secondary.setUserVehicle(ownVehicle);
+        img1Secondary.setImageUrl("https://seed.invalid/101-secondary.jpg");
+        img1Secondary.setPrimaryImage(false);
+
+        VehicleImage img1Primary = new VehicleImage();
+        img1Primary.setUserVehicle(ownVehicle);
+        img1Primary.setImageUrl("https://seed.invalid/101-primary.jpg");
+        img1Primary.setPrimaryImage(true);
+
+        VehicleImage img2 = new VehicleImage();
+        img2.setUserVehicle(otherVehicle);
+        img2.setImageUrl("https://seed.invalid/102-only.jpg");
+        img2.setPrimaryImage(false);
+
+        Pageable req = PageRequest.of(0, 20);
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(viewer));
+        when(userVehicleRepository.findFeedVehiclesWithImages(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(ownVehicle, otherVehicle), req, 1610));
+        when(vehicleImageRepository.findByUserVehicleIdIn(List.of(101L, 102L)))
+                .thenReturn(List.of(img1Secondary, img1Primary, img2));
+
+        Page<VehicleCardDTO> result = userVehicleService.getFeedVehicles("user@test.com", req);
+
+        assertEquals(2, result.getContent().size());
+        assertEquals(1610, result.getTotalElements());
+        assertEquals("https://seed.invalid/101-primary.jpg", result.getContent().get(0).getImageUrl());
+        assertEquals(Boolean.TRUE, result.getContent().get(0).getOwnedByCurrentUser());
+        assertEquals("https://seed.invalid/102-only.jpg", result.getContent().get(1).getImageUrl());
+        assertEquals(Boolean.FALSE, result.getContent().get(1).getOwnedByCurrentUser());
+        verify(vehicleImageRepository, times(1)).findByUserVehicleIdIn(List.of(101L, 102L));
     }
 }

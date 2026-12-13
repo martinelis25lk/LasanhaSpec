@@ -2,12 +2,19 @@ package br.com.lasanhaspec.carservice.mappers;
 
 import br.com.lasanhaspec.carservice.domain.models.UserVehicle;
 import br.com.lasanhaspec.carservice.domain.models.VehicleCatalogModel;
+import br.com.lasanhaspec.carservice.domain.models.VehicleImage;
 import br.com.lasanhaspec.carservice.dto.VehicleCardDTO;
+
+import java.util.List;
 
 
 public class VehicleCardMapper {
 
     public static VehicleCardDTO toDTO(UserVehicle vehicle){
+        return toDTO(vehicle, vehicle.getImages());
+    }
+
+    public static VehicleCardDTO toDTO(UserVehicle vehicle, List<VehicleImage> images){
 
         VehicleCardDTO dto = new VehicleCardDTO();
 
@@ -61,13 +68,14 @@ public class VehicleCardMapper {
         dto.setTorqueTrend(getTrend(dto.getTorqueDiff(), true));
         dto.setWeightTrend(getTrend(dto.getWeightDiff(), false));
 
-        String imageUrl = vehicle.getImages().stream()
+        List<VehicleImage> safeImages = images != null ? images : List.of();
+        String imageUrl = safeImages.stream()
                 .filter(img -> Boolean.TRUE.equals(img.getPrimaryImage()))
-                .map(img -> img.getImageUrl())
+                .map(VehicleImage::getImageUrl)
                 .findFirst()
                 .orElseGet(() ->
-                        vehicle.getImages().stream()
-                                .map(img -> img.getImageUrl())
+                        safeImages.stream()
+                                .map(VehicleImage::getImageUrl)
                                 .findFirst()
                                 .orElse(null)
                 );

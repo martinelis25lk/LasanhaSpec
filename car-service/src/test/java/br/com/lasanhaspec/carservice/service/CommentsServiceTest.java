@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -233,15 +234,20 @@ class CommentsServiceTest {
         when(chronicIssueRepository.findById(10L)).thenReturn(Optional.of(issue));
         when(commentsRepository.findByChronicIssueIdOrderByCreatedAtAsc(10L))
                 .thenReturn(List.of(root, reply));
-        when(userVehicleRepository.existsByUserIdAndVehicleCatalogModelId(any(), any()))
-                .thenReturn(false);
+        when(userVehicleRepository.findOwnerUserIdsByVehicleCatalogModelIdAndUserIdIn(eq(100L), any()))
+                .thenReturn(Set.of(1L));
 
         List<CommentDTO> result = commentsService.listComments(10L);
 
         assertEquals(1, result.size());
         assertEquals("comentário raiz", result.get(0).getContent());
+        assertTrue(result.get(0).isOwnsVehicle());
         assertEquals(1, result.get(0).getReplies().size());
         assertEquals("uma resposta", result.get(0).getReplies().get(0).getContent());
+        assertFalse(result.get(0).getReplies().get(0).isOwnsVehicle());
+        verify(userVehicleRepository, times(1))
+                .findOwnerUserIdsByVehicleCatalogModelIdAndUserIdIn(eq(100L), eq(Set.of(1L, 2L)));
+        verify(userVehicleRepository, never()).existsByUserIdAndVehicleCatalogModelId(any(), any());
     }
     @Test
     void shouldBuildCommentTreeWithMultipleLevelsOfReplies() {
@@ -268,8 +274,8 @@ class CommentsServiceTest {
         when(chronicIssueRepository.findById(10L)).thenReturn(Optional.of(issue));
         when(commentsRepository.findByChronicIssueIdOrderByCreatedAtAsc(10L))
                 .thenReturn(List.of(root, reply, replyToReply));
-        when(userVehicleRepository.existsByUserIdAndVehicleCatalogModelId(any(), any()))
-                .thenReturn(false);
+        when(userVehicleRepository.findOwnerUserIdsByVehicleCatalogModelIdAndUserIdIn(eq(100L), any()))
+                .thenReturn(Set.of());
 
         List<CommentDTO> result = commentsService.listComments(10L);
 
@@ -312,8 +318,8 @@ class CommentsServiceTest {
         when(userRepository.findByEmail("admin@test.com")).thenReturn(Optional.of(adminUser));
         when(commentsRepository.findByChronicIssueIdOrderByCreatedAtAsc(10L))
                 .thenReturn(List.of(root, reply));
-        when(userVehicleRepository.existsByUserIdAndVehicleCatalogModelId(any(), any()))
-                .thenReturn(false);
+        when(userVehicleRepository.findOwnerUserIdsByVehicleCatalogModelIdAndUserIdIn(eq(100L), any()))
+                .thenReturn(Set.of());
 
         List<CommentDTO> userView = commentsService.listComments(10L, "user@test.com");
         CommentDTO rootForUser = userView.get(0);

@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -80,6 +81,20 @@ public class CommentsService {
 
         List<Comments> all = commentRepository.findByChronicIssueIdOrderByCreatedAtAsc(chronicIssueId);
 
+        Set<Long> authorIds = all.stream()
+                .map(Comments::getUser)
+                .filter(Objects::nonNull)
+                .map(User::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Set<Long> ownerUserIds = (authorIds.isEmpty() || issue.getVehicleCatalogModel() == null)
+                ? Set.of()
+                : userVehicleRepository.findOwnerUserIdsByVehicleCatalogModelIdAndUserIdIn(
+                        issue.getVehicleCatalogModel().getId(),
+                        authorIds
+                );
+
         // agrupa comentarios pelo id do pai (null = raiz), para montar a arvore em N niveis
         Map<Long, List<Comments>> childrenByParentId = all.stream()
                 .filter(c -> c.getParentComment() != null)
@@ -88,15 +103,20 @@ public class CommentsService {
         List<Comments> roots = all.stream().filter(c -> c.getParentComment() == null).toList();
 
         return roots.stream()
-                .map(root -> buildTree(root, issue, childrenByParentId, requester))
+                .map(root -> buildTree(root, childrenByParentId, requester, ownerUserIds))
                 .toList();
     }
 
-    private CommentDTO buildTree(Comments comment, ChronicIssue issue, Map<Long, List<Comments>> childrenByParentId, User requester) {
-        CommentDTO dto = toDTO(comment, issue, requester);
+    private CommentDTO buildTree(
+            Comments comment,
+            Map<Long, List<Comments>> childrenByParentId,
+            User requester,
+            Set<Long> ownerUserIds
+    ) {
+        CommentDTO dto = toDTO(comment, requester, ownerUserIds);
         List<Comments> children = childrenByParentId.getOrDefault(comment.getId(), List.of());
         List<CommentDTO> replies = children.stream()
-                .map(child -> buildTree(child, issue, childrenByParentId, requester))
+                .map(child -> buildTree(child, childrenByParentId, requester, ownerUserIds))
                 .collect(Collectors.toList());
         dto.setReplies(replies);
         return dto;
@@ -120,7 +140,7 @@ public class CommentsService {
         commentRepository.delete(comment);
     }
 
-    private CommentDTO toDTO(Comments comment, ChronicIssue issue, User requester) {
+    private CommentDTO toDTO(Comments comment, User requester, Set<Long> ownerUserIds) {
         CommentDTO dto = new CommentDTO();
         dto.setId(comment.getId());
         dto.setAuthorId(comment.getUser().getId());
@@ -128,8 +148,7 @@ public class CommentsService {
         dto.setAuthorUsername(resolveHandle(comment.getUser()));
         dto.setContent(comment.getContent());
         dto.setCreatedAt(comment.getCreatedAt());
-        dto.setOwnsVehicle(userVehicleRepository.existsByUserIdAndVehicleCatalogModelId(
-                comment.getUser().getId(), issue.getVehicleCatalogModel().getId()));
+        dto.setOwnsVehicle(ownerUserIds.contains(comment.getUser().getId()));
 
         boolean isAuthor = requester != null && Objects.equals(comment.getUser().getId(), requester.getId());
         boolean isAdmin = requester != null && requester.getRole() == Role.ROLE_ADMIN;

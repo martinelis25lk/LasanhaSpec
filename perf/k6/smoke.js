@@ -68,15 +68,17 @@ export default function (data) {
     },
   };
 
-  // 1. Feed de veículos
+  // 1. Feed de veículos (paginado)
   const feedRes = http.get(`${BASE_URL}/user-vehicles/feed`, {
     ...params,
     tags: { name: 'GET /user-vehicles/feed' },
   });
   const feedBody = safeJson(feedRes);
+  const feedItems = feedBody && Array.isArray(feedBody.content) ? feedBody.content : null;
   check(feedRes, {
     'GET /user-vehicles/feed status 200': (r) => r.status === 200,
-    'GET /user-vehicles/feed returns array': () => Array.isArray(feedBody),
+    'GET /user-vehicles/feed returns paginated content': () =>
+      Array.isArray(feedItems) && feedItems.length > 0,
   });
 
   // 2. Catálogo de veículos

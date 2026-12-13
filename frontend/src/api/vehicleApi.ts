@@ -1,5 +1,16 @@
 import api from "./api";
 import type { FipeHistoryPoint, VehiclePageData } from "../types/catalog";
+import type { VehicleCard } from "../types/vehicle";
+
+export interface PageResponse<T> {
+  content: T[];
+  number: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+}
 
 export const getUserVehicles = async () => {
   const response = await api.get("/user-vehicles/me");
@@ -17,8 +28,13 @@ export const getVehicleImages = async (vehicleId: number): Promise<VehicleImage[
   return response.data;
 };
 
-export const getFeedVehicles = async () => {
-  const response = await api.get("/user-vehicles/feed");
+export const getFeedVehicles = async (
+  page = 0,
+  size = 20
+): Promise<PageResponse<VehicleCard>> => {
+  const response = await api.get<PageResponse<VehicleCard>>("/user-vehicles/feed", {
+    params: { page, size },
+  });
   return response.data;
 };
 

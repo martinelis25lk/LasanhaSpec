@@ -12,6 +12,7 @@ import br.com.lasanhaspec.carservice.dto.ChronicIssueCardDTO;
 import br.com.lasanhaspec.carservice.dto.ChronicIssueDTO;
 import br.com.lasanhaspec.carservice.dto.ChronicIssueDetailDTO;
 import br.com.lasanhaspec.carservice.dto.VehicleChronicPageDTO;
+import br.com.lasanhaspec.carservice.dto.VehicleChronicSummaryDTO;
 import br.com.lasanhaspec.carservice.exception.BusinessException;
 import br.com.lasanhaspec.carservice.exception.ResourceNotFoundException;
 import br.com.lasanhaspec.carservice.repository.ChronicIssueRepository;
@@ -391,6 +392,54 @@ public class ChronicIssueServiceTest {
 
         assertThrows(BusinessException.class, () -> chronicIssueService.approveChronicIssue(1L));
         verify(chronicIssueRepository, never()).save(any());
+    }
+
+    @Test
+    void getAllModelsWithIssuesShouldGroupInSingleQueryWithoutNPlusOne() {
+        VehicleCatalogModel golf = new VehicleCatalogModel();
+        golf.setId(10L);
+        golf.setBrand("Volkswagen");
+        golf.setModel("Golf GTI");
+
+        VehicleCatalogModel civic = new VehicleCatalogModel();
+        civic.setId(20L);
+        civic.setBrand("Honda");
+        civic.setModel("Civic Si");
+
+        ChronicIssue golfIssue1 = buildIssue(1L, IssueStatus.APPROVED, 1L);
+        golfIssue1.setVehicleCatalogModel(golf);
+        golfIssue1.setTitle("Bomba dagua");
+        golfIssue1.setUsefulVotes(50);
+        golfIssue1.setCostMax(3000);
+
+        ChronicIssue golfIssue2 = buildIssue(2L, IssueStatus.APPROVED, 2L);
+        golfIssue2.setVehicleCatalogModel(golf);
+        golfIssue2.setTitle("Bobinas");
+        golfIssue2.setUsefulVotes(120);
+        golfIssue2.setCostMax(1500);
+
+        ChronicIssue civicIssue = buildIssue(3L, IssueStatus.APPROVED, 3L);
+        civicIssue.setVehicleCatalogModel(civic);
+        civicIssue.setTitle("Sincronizador 3a marcha");
+        civicIssue.setUsefulVotes(80);
+        civicIssue.setCostMax(4000);
+
+        when(chronicIssueRepository.findByStatusWithVehicleCatalogModel(IssueStatus.APPROVED))
+                .thenReturn(List.of(golfIssue1, golfIssue2, civicIssue));
+        when(reliabilityScoreCalculator.calculate(any())).thenReturn(7.5);
+
+        List<VehicleChronicSummaryDTO> result = chronicIssueService.getAllModelsWithIssues();
+
+        assertEquals(2, result.size());
+        assertEquals(10L, result.get(0).getId());
+        assertEquals("Volkswagen Golf GTI", result.get(0).getName());
+        assertEquals(List.of("Bobinas", "Bomba dagua"), result.get(0).getTopIssueNames());
+        assertEquals(20L, result.get(1).getId());
+        assertEquals(List.of("Sincronizador 3a marcha"), result.get(1).getTopIssueNames());
+
+        verify(chronicIssueRepository, times(1)).findByStatusWithVehicleCatalogModel(IssueStatus.APPROVED);
+        verify(chronicIssueRepository, never()).findByVehicleCatalogModelIdAndStatus(any(), any());
+        verify(vehicleCatalogModelRepository, never()).findModelsWithIssuesByStatus(any());
     }
 
 }

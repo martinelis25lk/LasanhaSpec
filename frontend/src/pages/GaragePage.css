@@ -151,3 +151,41 @@
 }
 
 .garage-delete-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* ── Paginação do Feed ───────────────────────────────────── */
+.feed-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.feed-pagination-btn {
+  all: unset;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid #2a2a35;
+  background: #14141b;
+  color: #e2e2e8;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+
+.feed-pagination-btn:hover:not(:disabled) {
+  border-color: #5f7a4a;
+  background: #1b2217;
+}
+
+.feed-pagination-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.feed-pagination-info {
+  font-size: 13px;
+  color: #8b8b96;
+  font-weight: 500;
+}

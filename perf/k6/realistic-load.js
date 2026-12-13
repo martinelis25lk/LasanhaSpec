@@ -102,16 +102,17 @@ export default function (data) {
   const r = Math.random();
 
   if (r < 0.35) {
-    // 35% - Feed de veiculos
+    // 35% - Feed de veiculos (paginado, default page=0&size=20)
     const res = http.get(`${BASE_URL}/user-vehicles/feed`, {
       ...params,
       tags: { name: 'GET /user-vehicles/feed' },
     });
     feedDuration.add(res.timings.duration);
     const body = safeJson(res);
+    const feedItems = body && Array.isArray(body.content) ? body.content : null;
     check(res, {
       'feed status 200': (resp) => resp.status === 200,
-      'feed returns array': () => Array.isArray(body),
+      'feed returns paginated content': () => Array.isArray(feedItems) && feedItems.length > 0,
     });
   } else if (r < 0.60) {
     // 25% - Catalogo de veiculos

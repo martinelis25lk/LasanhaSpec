@@ -19,14 +19,18 @@ import br.com.lasanhaspec.carservice.repository.VehicleCatalogRepository;
 import br.com.lasanhaspec.carservice.repository.VehicleImageRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import java.util.Objects;
-
-
-
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 public class UserVehicleService {
@@ -322,24 +326,67 @@ public class UserVehicleService {
 
 
 
-    public List<VehicleCardDTO> getFeedVehicles(){
-        return getFeedVehicles(null);
+    private static final int DEFAULT_FEED_PAGE_SIZE = 20;
+    private static final int MAX_FEED_PAGE_SIZE = 100;
+
+    public Page<VehicleCardDTO> getFeedVehicles(){
+        return getFeedVehicles(null, defaultFeedPageable());
     }
 
-    public List<VehicleCardDTO> getFeedVehicles(String email){
+    public Page<VehicleCardDTO> getFeedVehicles(String email){
+        return getFeedVehicles(email, defaultFeedPageable());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<VehicleCardDTO> getFeedVehicles(String email, Pageable pageable){
+        Pageable safePageable = sanitizeFeedPageable(pageable);
+
         Long currentUserId = email == null
                 ? null
                 : userRepository.findByEmail(email).map(User::getId).orElse(null);
 
-        return userVehicleRepository.findFeedVehiclesWithImages()
+        Page<UserVehicle> page = userVehicleRepository.findFeedVehiclesWithImages(safePageable);
+        if (page.isEmpty()) {
+            return Page.empty(safePageable);
+        }
+
+        List<Long> vehicleIds = page.getContent().stream()
+                .map(UserVehicle::getId)
+                .toList();
+
+        Map<Long, List<VehicleImage>> imagesByVehicleId = vehicleImageRepository
+                .findByUserVehicleIdIn(vehicleIds)
                 .stream()
+                .collect(Collectors.groupingBy(img -> img.getUserVehicle().getId()));
+
+        List<VehicleCardDTO> content = page.getContent().stream()
                 .map(v -> {
-                    VehicleCardDTO dto = VehicleCardMapper.toDTO(v);
+                    VehicleCardDTO dto = VehicleCardMapper.toDTO(
+                            v,
+                            imagesByVehicleId.getOrDefault(v.getId(), List.of())
+                    );
                     dto.setOwnedByCurrentUser(currentUserId != null && Objects.equals(v.getUserId(), currentUserId));
                     return dto;
                 })
                 .toList();
 
+        return new PageImpl<>(content, safePageable, page.getTotalElements());
+    }
+
+    private Pageable defaultFeedPageable() {
+        return PageRequest.of(0, DEFAULT_FEED_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
+    }
+
+    private Pageable sanitizeFeedPageable(Pageable pageable) {
+        if (pageable == null || pageable.isUnpaged()) {
+            return defaultFeedPageable();
+        }
+        int pageNumber = Math.max(pageable.getPageNumber(), 0);
+        int pageSize = Math.min(Math.max(pageable.getPageSize(), 1), MAX_FEED_PAGE_SIZE);
+        Sort sort = pageable.getSort().isSorted()
+                ? pageable.getSort()
+                : Sort.by(Sort.Direction.DESC, "id");
+        return PageRequest.of(pageNumber, pageSize, sort);
     }
 
 

@@ -6,6 +6,10 @@ import br.com.lasanhaspec.carservice.dto.VehicleCardDTO;
 import br.com.lasanhaspec.carservice.dto.VehicleImageDTO;
 import br.com.lasanhaspec.carservice.service.UserVehicleService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -133,9 +137,12 @@ public class UserVehicleController {
     }
 
     @GetMapping("feed")
-    public ResponseEntity<List<VehicleCardDTO>> getFeedVehicles(Authentication authentication){
+    public ResponseEntity<Page<VehicleCardDTO>> getFeedVehicles(
+            @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable,
+            Authentication authentication
+    ){
         String email = authentication != null ? authentication.getName() : null;
-        return ResponseEntity.ok(userVehicleService.getFeedVehicles(email));
+        return ResponseEntity.ok(userVehicleService.getFeedVehicles(email, pageable));
     }
 
 

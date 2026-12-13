@@ -6,12 +6,15 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface VehicleImageRepository extends JpaRepository<VehicleImage, Long> {
 
     List<VehicleImage> findByUserVehicleId(Long vehicleId);
+
+    List<VehicleImage> findByUserVehicleIdIn(Collection<Long> vehicleIds);
 
     Optional<VehicleImage> findByIdAndUserVehicleId(Long imageId, Long vehicleId);
 
