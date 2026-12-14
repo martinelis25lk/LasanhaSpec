@@ -40,7 +40,9 @@ Registro comparativo da evolução de performance, escalabilidade e integridade 
 | **Otimização #01** | Carga Realista (`2→6→12 iters/s`, `2m`) | `6,55 req/s` (`0` dropped) | `39,12 ms` (`-29%`) | `431 ms` (`-71%`) | `698 ms` (`-61%`) | `0,00%` | `743 /s` (`-90%`) | `vehicle_images` DB time `-96,7%` (`124,6 s→4,1 s`), `6.734 Index Scans/s`, Feed `p95 564 ms`, Hikari `4/10` |
 | **Otimização #02** | Concorrência de Votos **a frio** (`50 VUs × 1`) | `16,81 req/s` | `1,25 s` *(voto)* | `1,56 s` *(voto)* | `1,56 s` *(voto)* | `0,00%` (`50×200`) | — | **0 lost updates (`380/380`) + 0 erros em cold-start** (`JwtParser` cacheado em `JwtService`) |
 | **Otimização #02** | Carga Realista (`2→6→12 iters/s`, `2m`) | `6,61 req/s` (`0` dropped) | `11,98 ms` (`-78%`) | `26,04 ms` (`-98,2%`) | `78,22 ms` (`-95,6%`) | `0,00%` | `32,4 /s` (`-99,6%`) | **`3.142` queries totais (`-99,2%`), `1,02 s` DB total, `16 MB` tráfego (`-92,9%`), Feed `p95 23 ms`, Hikari `1/10`, `0` `HHH90003004`** |
-| *Otimização 3* | *Tuning JVM / Pool / Cache de Leitura (se necessário)* | *Pendente* | *—* | *—* | *—* | *—* | *—* | *Validação final sob carga alta e massa `seed_large`* |
+| **Otimização #02** | **Stress Test (`20→250 iters/s`, `3m`, 90/10)** | **`271 req/s`** *(pico)* | **`7,73 ms`** | **`24,79 ms`** | **`74,30 ms`** | **`0,00%`** | `643 /s` *(`31k` idx/s)* | **`0` dropped, `0` erros em `22.611` reqs, `HikariCP Pending = 0`, `CPU = 80,9%` → `~2.710` usuários simultâneos (`10s`/req)** |
+| **Otimização #02** | **Sonda de Ruptura (`250→550 iters/s`, `2m`)** | `153–184 req/s` *(thrash)* | `1,41 s` | `3,38 s` | `4,48 s` | `0,00%` | `275 /s` | **Breakpoint `> 270–290 req/s`**: **CPU JVM bate `100%` primeiro**, cascata em Hikari (`10/10` + `189` pending) e Tomcat (`200/200`), `26,8k` dropped |
+| *Otimização 3* | *Cache de leitura / `open-in-view=false` / `seed_large`* | *Pendente* | *—* | *—* | *—* | *—* | *—* | *Opcional se demanda superar `~270 req/s` em 1 réplica `2 vCPU`* |
 
 ---
 
@@ -126,3 +128,49 @@ Registro comparativo da evolução de performance, escalabilidade e integridade 
     3. `comments` + `users` + `parentComment` (`JOIN FETCH`): `128` calls · `137,60 ms` (`1,08 ms` média).
     4. `vehicle_images` (`WHERE user_vehicle_id IN (...)` em lote): `218` calls · **`105,46 ms`** (`0,48 ms` média — contra `349.370` calls / `124.648 ms` no Baseline).
     5. `users` (lookup do usuário autenticado pelo `JwtAuthFilter`/serviços): `1.321` calls · `44,20 ms` (`0,03 ms` média).
+
+---
+
+## 5. Stress Test & Capacidade Real (Capacity Planning)
+
+- **Script:** `perf/k6/stress.js` (`ramping-arrival-rate`, `preAllocatedVUs: 50`, `maxVUs: 250`, `gracefulStop: 15s`, sem `abortOnFail`) com mix realista **90% leitura / 10% escrita** (`35%` Feed páginas `0..5`, `20%` Catálogo, `15%` Modelos Crônicos + Detalhe, `20%` Comentários populares/médios, `10%` Votos distribuídos em 40 issues `APPROVED` sem colisões artificiais).
+- **Resumo k6 (rampa `20 → 250 iters/s`, `3 min`):** `43.126/43.126` checks (`100%`), **`0,00%` erro HTTP (`0 / 22.611`)**, **`0` `dropped_iterations`**, `19.649` iterações completas, pico `13/50` VUs ativos, `718 MB` trafegados, latência global **`p50 = 7,73 ms` · `p95 = 24,79 ms` · `p99 = 74,30 ms`**.
+  - **k6 p95 por rota:** Catálogo `10,4 ms` · Detalhe Modelo `10,8 ms` · Modelos Crônicos `18,9 ms` · Feed `20,3 ms` · Voto `30,8 ms` · Comentários `46,2 ms`.
+
+### 5.1 Curva Degrau a Degrau (Prometheus `/api/v1/query_range`, `step=15s`)
+
+| Degrau (alvo) | Janela | `req/s` entregue | Erro HTTP | `p50` | `p95` | `p99` | CPU JVM | Hikari (`Act/Pend`) | Tomcat Busy | Heap | GC (`ms/s`) | Seq / Index Scans/s |
+| :--- | :---: | ---: | :---: | ---: | ---: | ---: | ---: | :---: | :---: | ---: | ---: | ---: |
+| **1. 20 iters/s** | `0–30s` | `23,2 /s` | `0%` | `11,2 ms` | `20,2 ms` *(warmup `310 ms`)* | `48,5 ms` | `22,0%` | `0 / 0` | `1` | `170 MB` | `0,7` | `50` / `1.352` |
+| **2. 50 iters/s** | `30–60s` | `47,4 /s` | `0%` | `9,1 ms` | `15,1 ms` | `25,9 ms` | `35,6%` | `1 / 0` | `1` | `139 MB` | `2,0` | `124` / `6.177` |
+| **3. 100 iters/s** | `60–90s` | `99,8 /s` | `0%` | `7,1 ms` | `11,4 ms` | `28,0 ms` | `34–50%` | `1 / 0` | `2` | `115 MB` | `1,6` | `244` / `11.841` |
+| **4. 150 iters/s** | `90–120s` | `157,6 /s` | `0%` | `6,6 ms` | `13,1 ms` | `41,5 ms` | `52–57%` | `1 / 0` | `3` | `169 MB` | `2,9` | `380` / `18.676` |
+| **5. 200 iters/s** | `120–150s` | `213,3 /s` | `0%` | `6,6 ms` | `12,5 ms` | `32,5 ms` | `62–69%` | `3 / 0` | `5` | `55–66 MB` | `4,5` | `530` / `27.001` |
+| **6. 250 iters/s** | `150–180s` | **`271,2 /s`** | **`0%`** | **`6,8 ms`** | **`14,7–25,6 ms`** | **`32,3–77,2 ms`** | **`77–80,9%`** | **`4 / 0`** | **`5`** | `115–125 MB` | `4,9–5,5` | `643` / `31.093` |
+| **Sonda Ruptura** *(250→550)* | `STRESS_MODE=breakpoint` | `125→184 /s` *(retrógrada)* | `0%` | `1,1–1,5 s` | **`2,7–3,6 s`** | `3,6–5,0 s` | **`100,0%`** | **`10 / 189`** | **`200 / 200`** | `109–236 MB` | `19–36` | `275` / `14k` |
+
+- **Top 5 `pg_stat_statements` na rampa `20→250 iters/s` (`91.728` queries totais · `36,91 s` de tempo total em 3 min):**
+  1. `user_vehicles` `COUNT(*)` (paginação Feed): `6.876` calls · `10.757 ms` (`1,56 ms` média).
+  2. `comments` + `users` + `parentComment` (`JOIN FETCH`): `3.942` calls · `9.738 ms` (`2,47 ms` média · `1,13M` rows).
+  3. `chronic_issues` + `vehicle_models` (`JOIN FETCH`): `2.912` calls · `7.134 ms` (`2,45 ms` média · `873k` rows).
+  4. `vehicle_images` (`WHERE user_vehicle_id IN (...)`): `6.876` calls · `3.624 ms` (`0,53 ms` média).
+  5. `user_vehicles` página de 20 itens (`LIMIT/OFFSET`): `6.876` calls · `1.402 ms` (`0,20 ms` média).
+
+### 5.2 Marcos Objetivos (Teto Saudável vs. Breakpoint)
+
+1. **Teto Saudável (SLA):**
+   - **`p95 < 100 ms` (sensação instantânea):** **`271 req/s`** (`250 iters/s`) sustentados com `0%` erro, `0` `dropped_iterations`, `HikariCP Pending = 0` e `p95 = 14,7–25,6 ms` (`CPU = 80,9%`).
+   - **`p95 < 250 ms` (margem operacional recomendada):** **`~240–270 req/s`** (mantendo ~20% de folga de CPU para absorver micro-picos e pausas de GC sem disparar fila).
+2. **Ponto de Ruptura (*Breakpoint*) e Primeiro Recurso a Saturar:**
+   - **Breakpoint:** acima de **`~270–290 req/s`** (ou rajada súbita direta em `250 iters/s ≈ 287 req/s`).
+   - **Recurso que saturou primeiro:** **CPU da JVM (`2 vCPU`) atingiu `100,0%`**, desencadeando cascata no **HikariCP (`10/10` active + pico `189` pending)** e **Tomcat (`200/200` busy threads)** — gerando `26.853` `dropped_iterations`, latência `p95` em `3,38 s` e vazão retrógrada (`~153–184 req/s`), enquanto o PostgreSQL manteve cache hit `>99,9%` e `0` erros HTTP `5xx`.
+
+### 5.3 Tradução para o Mundo Real (*Capacity Planning*)
+
+Usando `Usuários simultâneos ≈ req/s × think_time` para 1 única réplica do `car-service` (`2 vCPU / 1 GB RAM / Heap 512 MB`):
+
+| Perfil de Uso | `think_time` | Teto Comprovado (`271 req/s`, CPU ~81%) | Margem Operacional Segura (`240 req/s`, CPU ~75%) |
+| :--- | :---: | :---: | :---: |
+| **Navegação intensa** *(rolagem rápida / múltiplos cliques)* | `5 s / req` | **`~1.355` usuários simultâneos** | `~1.200` usuários simultâneos |
+| **Navegação normal** *(uso típico SaaS)* | `10 s / req` | **`~2.710` usuários simultâneos** | `~2.400` usuários simultâneos |
+| **Leitura calma** *(leitura de crônicos e comentários)* | `15 s / req` | **`~4.065` usuários simultâneos** | `~3.600` usuários simultâneos |
