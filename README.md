@@ -6,6 +6,20 @@ Plataforma para entusiastas de carros modificados, com foco no mercado brasileir
 
 ---
 
+## Engenharia de Performance & Observabilidade
+
+O `car-service` passou por um ciclo completo de benchmark controlado (`2 vCPU / 1 GB RAM / Heap 512 MB`, PostgreSQL 15 com `pg_stat_statements`, k6, Prometheus, Grafana e Performance Gate no Jenkins):
+
+- **Latência `p95` (Carga Realista):** caiu de **`1,47 s` → `26,04 ms`** (`−98,2%` / `56×` mais rápido; Feed paginado caiu de `1,76 s` → `23 ms`).
+- **Consultas no PostgreSQL (2 min):** caíram de **`~370.000` → `3.142`** (`−99,2%`), com tráfego de rede reduzido de `226 MB` → `16 MB` (`−92,9%`).
+- **Votos perdidos sob concorrência:** *lost updates* caíram de **`92%` (`46/50`) → `0%` (`380/380`)** via `UPDATE` atômico em SQL.
+- **Capacidade estimada (pós-otimização):** teto medido de **`271 req/s`** (`p95 = 24,79 ms`, `0%` erros `5xx`, CPU ~81%); adotando margem operacional de **`200–210 req/s`** (`22–26%` abaixo do teto, preservando `31–38%` de folga de CPU), **estima-se** suporte a **`~2.000–2.100` usuários simultâneos** (`think_time = 10 s/req`). *(Trata-se de uma estimativa pós-otimização em laboratório — detalhes e limitações no relatório.)*
+- **Performance Gate em CI (Jenkins + k6):** validado barrando automaticamente regressão de N+1 (**Build #2 `FAILURE`** com `131/131` JUnit passando mas `p95 = 457,35 ms > 200 ms`, seguido de **Build #3 `SUCCESS`** em `73,8 ms`).
+
+📄 **[Relatório Completo de Métricas, Trade-offs e Limitações](perf/RELATORIO_METRICAS.md)** · ([versão LaTeX](perf/RELATORIO_METRICAS.tex))
+
+---
+
 ## O problema
 
 O Brasil tem uma frota de veículos cada vez mais envelhecida, puxada pelo custo alto de carro novo desde a pandemia. Isso significa mais gente dependendo de carro usado, com manutenção mais cara e falhas recorrentes que raramente estão documentadas em algum lugar confiável — o conhecimento fica espalhado em fórum, grupo de WhatsApp e vídeo do YouTube, sem estrutura.
@@ -46,15 +60,30 @@ graph TD
 
 **Infra:** Docker Compose · GitHub Actions (CI)
 
-## Rodando localmente
+## Como subir o ambiente local
+
+1. Copie o arquivo de exemplo e preencha todas as variáveis marcadas com `CHANGE_ME` (senhas do PostgreSQL, RabbitMQ, `JWT_SECRET` em Base64 de 256 bits, `MARKET_SERVICE_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` e `JENKINS_ADMIN_PASSWORD`):
 
 ```bash
 git clone https://github.com/martinelis25lk/LasanhaSpec.git
 cd LasanhaSpec
-cp .env.example .env   # preenche as variáveis (banco, JWT secret, credenciais AWS)
-docker compose up --build
+cp .env.example .env
 ```
-Frontend em `localhost:5173`, `car-service` em `localhost:8080`, `market-service` em `localhost:8081`.
+
+2. Suba os serviços desejados com Docker Compose:
+
+```bash
+# Stack principal (PostgreSQL, RabbitMQ, car-service e market-service)
+docker compose up -d --build
+
+# Stack isolada de performance e observabilidade (PostgreSQL perf, car-service, Prometheus e Grafana)
+docker compose -f docker-compose.perf.yml up -d --build
+
+# Frontend (Vite)
+cd frontend && npm ci && npm run dev
+```
+
+Frontend em `localhost:5173`, `car-service` em `localhost:8080`, `market-service` em `localhost:8081` (e, na stack de performance, Grafana em `localhost:3000` e Prometheus em `localhost:9090`).
 
 ## Status
 

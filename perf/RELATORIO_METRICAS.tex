@@ -1,0 +1,250 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage[default]{lato}
+\usepackage{microtype}
+\usepackage[a4paper, margin=2.1cm]{geometry}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\setlist[itemize]{label=-, itemsep=2pt, topsep=3pt}
+\setlist[enumerate]{itemsep=2pt, topsep=3pt}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{icomma}
+\usepackage[hyphens]{url}
+\usepackage{hyperref}
+
+\definecolor{primary}{HTML}{1E3A5F}
+\definecolor{muted}{HTML}{475569}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  urlcolor=primary,
+  pdftitle={Estudo de Engenharia de Performance e Otimização — LasanhaSpec},
+  pdfauthor={Guilherme Eduardo Almeida Martinelis}
+}
+
+\setlength{\parskip}{5.5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{primary} Estudo de Engenharia de Performance e Otimização}\\[5pt]
+  {\large\bfseries LasanhaSpec (\texttt{car-service})}\\[7pt]
+  {\small\color{muted}
+    \textbf{Período do Estudo:} Dezembro de 2026 \quad|\quad
+    \textbf{Repositório:} \url{https://github.com/martinelis25lk/LasanhaSpec}\\[2pt]
+    \textbf{Stack:} Java 17/21 $\cdot$ Spring Boot 3 $\cdot$ JPA/Hibernate $\cdot$ PostgreSQL 15 $\cdot$ Flyway $\cdot$ React/TypeScript $\cdot$ k6 $\cdot$ Prometheus $\cdot$ Grafana $\cdot$ Jenkins (JCasC)
+  }
+\end{center}
+
+\vspace{3pt}
+\hrule
+\vspace{8pt}
+
+\section{Resumo Executivo}
+
+O objetivo deste estudo foi retirar o \textbf{LasanhaSpec} do cenário enganoso de desenvolvimento (banco quase vazio e acesso individual) e submetê-lo a um laboratório controlado de engenharia de performance: formular hipóteses explícitas, medir um \textbf{Baseline} realista, aplicar otimizações \textbf{isoladas por camada}, automatizar um \textit{Performance Gate} no CI e estimar a capacidade operacional em usuários simultâneos (\textit{Capacity Planning}).
+
+Mantendo exatamente os mesmos limites de hardware para a aplicação (\textbf{2 vCPU}, \textbf{1 GB de RAM} e \textbf{512 MB de Heap}), o \texttt{car-service} apresentou os seguintes resultados na mesma carga realista de 2 minutos:
+
+\begin{itemize}
+  \item \textbf{Integridade sob concorrência:} perda silenciosa de votos (\textit{lost updates} retornando \texttt{HTTP 200}) reduzida de \textbf{92\%} (46/50) para \textbf{0\%} (380/380).
+  \item \textbf{Latência global (\texttt{p95}):} reduzida de \textbf{1,47 s} para \textbf{26,04 ms} (\textbf{56$\times$ mais rápida} / $-98,2\%$).
+  \item \textbf{Latência do Feed (\texttt{p95}):} reduzida de \textbf{1,76 s} para \textbf{23 ms} (\textbf{76$\times$ mais rápida} / $-98,7\%$).
+  \item \textbf{Cauda longa nos Comentários (\texttt{p99} Zipf):} reduzida de \textbf{1,66 s} para \textbf{50,3 ms} ($-97,0\%$).
+  \item \textbf{Carga no PostgreSQL (em 2 minutos):} consultas reduzidas de \textbf{$\sim$370.000} para \textbf{3.142} ($-99,2\%$), tempo total trabalhado pelo banco de \textbf{$\sim$131 s} para \textbf{1,02 s} (\textbf{128$\times$ menos carga}) e \texttt{Seq Scans/s} de \textbf{7.440 /s} para \textbf{32,4 /s} ($-99,6\%$).
+  \item \textbf{Tráfego de rede e recursos:} volume transferido em 2 min caiu de \textbf{226 MB} para \textbf{16 MB} ($-92,9\%$), conexões ativas no HikariCP de \textbf{8/10} para \textbf{1/10} e threads ocupadas no Tomcat de \textbf{10} para \textbf{2}.
+  \item \textbf{Capacidade estimada (pós-otimização):} em stress test, 1 única réplica sustentou teto de \textbf{271 req/s} com \textbf{0\% de erros \texttt{5xx}} e \textbf{\texttt{p95} = 24,79 ms} (CPU $\sim$81\%). Adotando margem operacional conservadora de \textbf{200--210 req/s} (22--26\% abaixo do teto medido, preservando 31--38\% de folga de CPU), estima-se suporte a \textbf{$\sim$2.000--2.100 usuários simultâneos} com \texttt{think\_time} = 10 s/req.
+\end{itemize}
+
+\section{Hipóteses Investigadas e Ambiente Experimental}
+
+\subsection{Hipóteses do Escopo}
+
+A partir de revisão estática de código e schema, quatro hipóteses nortearam o plano de testes:
+
+\begin{itemize}
+  \item \textbf{H1 (Leitura e Banco --- Validada e Corrigida):} ausência de índices nas FKs, consultas N+1 no Hibernate e ausência de paginação no Feed saturariam o PostgreSQL e a rede sob volume realista.
+  \item \textbf{H2 (Concorrência em Escrita --- Validada e Corrigida):} atualizações de contadores via \textit{read-modify-write} em memória causariam perda silenciosa de votos (\textit{lost updates}) sem retornar erro HTTP.
+  \item \textbf{H3 (I/O Externo Bloqueante --- Escopo Futuro):} chamadas síncronas (\texttt{WebClient.block()}) do \texttt{market-service} à API externa FIPE podem esgotar threads do Tomcat caso o terceiro degrade.
+  \item \textbf{H4 (Overhead de Cliente --- Escopo Futuro):} chamadas redundantes do frontend ao catálogo e comportamento de cache em autenticação podem inflar o tráfego desnecessariamente.
+\end{itemize}
+
+\subsection{Laboratório Controlado e Massa de Dados}
+
+Toda a infraestrutura de teste é reproduzível via \path{docker-compose.perf.yml}:
+
+\begin{itemize}
+  \item \textbf{Aplicação (\texttt{car-service}):} container travado em \textbf{2 vCPU}, \textbf{1 GB RAM}, Heap fixo \texttt{-Xms512m -Xmx512m}, \texttt{profile=perf}, \texttt{ddl-auto=validate}, \texttt{show-sql=false}, HikariCP (\texttt{max=10}) e Tomcat (\texttt{max=200} threads).
+  \item \textbf{Banco de Dados (\texttt{postgres-perf}):} PostgreSQL 15 dedicado (\texttt{lasanhaspec\_perf}, porta \texttt{5434}), schema aplicado via Flyway e extensão \path{pg_stat_statements} ativa (\texttt{track=all}).
+  \item \textbf{Massa Sintética Zipf (\path{seed_small.sql}):} gerada com semente determinística (\texttt{setseed(0.42)}) seguindo \textbf{distribuição Zipf} para concentrar acessos em itens populares: \textbf{501 usuários}, \textbf{100 modelos}, \textbf{2.000 veículos} (1.610 elegíveis no Feed), \textbf{340 problemas crônicos} (300 \texttt{APPROVED}), \textbf{30.000 votos}, \textbf{20.000 comentários}, \textbf{4.000 ocorrências} e \textbf{4.244 imagens} ($\sim$11 MB totais em disco com índices).
+  \item \textbf{Protocolo de Reset (\texttt{t=0}):} snapshot congelado em \path{seed/dumps/baseline_small.dump} restaurado antes e depois de cada bateria, seguido de \texttt{ANALYZE;} e \path{pg_stat_statements_reset()}.
+  \item \textbf{Carga e Observabilidade:} \texttt{grafana/k6} na rede Docker interna, Micrometer/Actuator, Prometheus (\texttt{scrape=5s}), \texttt{postgres-exporter} e dashboard provisionado no Grafana.
+\end{itemize}
+
+\section{Quadro Comparativo de Evolução}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\textwidth}{@{}llccccc>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Rodada} & \textbf{Cenário k6} & \textbf{Vazão} & \textbf{p50} & \textbf{p95} & \textbf{p99} & \textbf{Seq/s} & \textbf{Destaque / Integridade} \\
+\midrule
+Baseline V1 & Smoke (3 VUs, 45s) & 4,34 /s & 108 ms & 1,99 s & 4,08 s & 2.210 & 66.010 N+1 em \texttt{vehicle\_images} \\
+Baseline V1 & Votos (50 $\times$ 1) & 21,4 /s & 1,16 s & 1,28 s & 1,28 s & --- & \textbf{46/50 lost updates (92\%)}: 334 vs.\ 380 \\
+Baseline V1 & Realista (2$\rightarrow$12) & 6,42 /s & 55,1 ms & 1,47 s & 1,79 s & 7.440 & $\sim$370k queries, Feed 1,76 s, 226 MB, Hikari 8/10 \\
+\addlinespace
+Opt.\ \#01 & Votos (50 $\times$ 1) & 20,2 /s & 1,12 s & 1,33 s & 1,34 s & --- & \textbf{0 lost updates (380/380)}; bug cold-start \texttt{jjwt}* \\
+Opt.\ \#01 & Realista (2$\rightarrow$12) & 6,55 /s & 39,1 ms & 431 ms & 698 ms & 743 & DB \texttt{vehicle\_images} $-96,7\%$, Feed 564 ms \\
+\addlinespace
+Opt.\ \#02 & Votos a frio (50) & 16,8 /s & 1,25 s & 1,56 s & 1,56 s & --- & \textbf{0 lost updates + 0 erros a frio} \\
+Opt.\ \#02 & Realista (2$\rightarrow$12) & 6,61 /s & \textbf{12,0 ms} & \textbf{26,0 ms} & \textbf{78,2 ms} & \textbf{32,4} & \textbf{3.142 queries ($-99,2\%$), 16 MB, Hikari 1/10} \\
+\addlinespace
+Opt.\ \#02 & Stress (20$\rightarrow$250) & \textbf{271 /s} & \textbf{7,7 ms} & \textbf{24,8 ms} & \textbf{74,3 ms} & 643 & \textbf{0 erros 5xx, 0 dropped, CPU 80,9\%} \\
+Opt.\ \#02 & Ruptura (250$\rightarrow$550) & 125--184 & 1,41 s & 3,38 s & 4,48 s & 275 & \textbf{Breakpoint $>$270 req/s}: CPU 100\%, 26,8k dropped \\
+\bottomrule
+\end{tabularx}
+\caption{Evolução das métricas do \texttt{car-service}. Registraram-se 0\% de erros HTTP \texttt{5xx} em todas as rodadas estabilizadas até o teto de 271 req/s (*na Opt.\ \#01, uma execução inicial a frio expôs 1/50 exceções de \texttt{ServiceLoader} no \texttt{jjwt}, corrigida na Opt.\ \#02; a sonda de ruptura acima de 270 req/s teve 26.853 \texttt{dropped\_iterations}).}
+\end{table}
+
+\section{Detalhamento Técnico por Etapa}
+
+\subsection{Baseline V1 --- Diagnóstico Inicial (\texttt{b5b49b2})}
+
+\begin{enumerate}
+  \item \textbf{Corrupção silenciosa sob concorrência (\path{perf/k6/vote-concurrency.js}):} 50 usuários distintos enviaram \texttt{POST /chronic-issues/11/vote} simultaneamente (estado inicial: 330 votos). Todas as 50 requisições devolveram \textbf{\texttt{HTTP 200 OK}} e gravaram +50 linhas em \texttt{issue\_votes} (380), mas o contador \texttt{chronic\_issues.useful\_votes} subiu apenas +4 (334) --- \textbf{46 votos perdidos (92\%)} devido ao padrão \textit{read-modify-write} em memória sem controle de concorrência.
+  \item \textbf{Tempestade N+1 e payload sem paginação (\path{perf/k6/realistic-load.js}):} sob carga mista em modelo aberto ($2 \rightarrow 6 \rightarrow 12$ iters/s, 2 min), a vazão aplicada de \textbf{6,42 req/s} já levou o sistema próximo ao limite (\texttt{p95} = 1,47 s, HikariCP em 8/10, Tomcat em 10 threads, GC max 127 ms). O Feed devolvia todos os 1.610 veículos sem paginação ($\sim$1 MB/req, 226 MB em 2 min) e disparou \textbf{349.370 consultas N+1} em \texttt{vehicle\_images} sem índice, consumindo \textbf{124,65 s} ($\sim$94\% do tempo de DB) e varrendo \textbf{1,48 bilhão} de tuplas em \texttt{Seq Scan} (pico de 7.440 /s). Em \texttt{/comments}, o efeito Zipf apareceu nitidamente: \texttt{p50} de 34,1 ms contra \textbf{\texttt{p99} = 1,66 s}.
+\end{enumerate}
+
+\subsection{Otimização \#01 --- Persistência e Concorrência Atômica (\texttt{1329a03})}
+
+Isolando exclusivamente banco de dados e concorrência (mantendo N+1 e paginação intactos):
+
+\begin{itemize}
+  \item \textbf{Intervenções:} migration \path{V4__add_fk_indexes.sql} criando \textbf{15 índices B-Tree} em chaves estrangeiras (sem duplicar constraints \texttt{UNIQUE}) e substituição do \textit{read-modify-write} em \texttt{IssueVoteService} por \texttt{@Modifying} com incremento atômico direto no PostgreSQL (\textit{row-level lock}), tratando \texttt{DataIntegrityViolationException}.
+  \item \textbf{Impacto:} \textit{lost updates} caíram de \textbf{46 para 0} (380/380 íntegro); \texttt{p95} global caiu \textbf{$-70,7\%$} (1,47 s $\rightarrow$ 431 ms), \texttt{Seq Scans/s} caíram \textbf{$-90\%$} (7.440 $\rightarrow$ 743 /s), o tempo de DB em \texttt{vehicle\_images} caiu \textbf{$-96,7\%$} (124,6 s $\rightarrow$ 4,1 s, média 0,01 ms/query) e o uso de HikariCP (8 $\rightarrow$ 4) e Tomcat (10 $\rightarrow$ 5) caiu pela metade.
+  \item \textbf{Achado residual e bug de cold-start:} mesmo com o banco em 0,01 ms/query, o Feed ainda levava \textbf{564 ms} pelos 1.610 round-trips JDBC e 1 MB de JSON. Adicionalmente, o primeiro disparo a frio revelou \texttt{NoSuchElementException} (1/50 threads) no \texttt{ServiceLoader} não thread-safe do \texttt{jjwt 0.12.3} ao reconstruir \texttt{JwtParser} por requisição.
+\end{itemize}
+
+\subsection{Otimização \#02 --- Fim dos N+1, Paginação em 2 Passos e Fix JWT (\texttt{fc675dc})}
+
+\begin{itemize}
+  \item \textbf{Intervenções:} paginação SQL no Feed (\texttt{size=20}, \texttt{ORDER BY id DESC}) em \textbf{2 passos} (\texttt{Page<UserVehicle>} via \texttt{EXISTS} seguida de 1 busca em lote \texttt{WHERE user\_vehicle\_id IN (:ids)}, evitando paginação em memória \texttt{HHH90003004}), atualização do frontend React, remoção dos N+1 em Comentários (\texttt{JOIN FETCH} + checagem de dono em lote) e Modelos Crônicos (1 query única) e cache do \texttt{JwtParser} como campo \texttt{final} thread-safe.
+  \item \textbf{Impacto:} \textbf{0 lost updates + 0 erros em cold-start}; \texttt{p95} global caiu para \textbf{26,04 ms} (56$\times$ sobre o Baseline), Feed para \textbf{23 ms} (76$\times$), Comentários \texttt{p99} para \textbf{50,3 ms}, queries totais para \textbf{3.142} ($-99,2\%$), tempo total de DB para \textbf{1,02 s} (128$\times$ menos carga), rede para \textbf{16 MB} ($-92,9\%$), HikariCP em \textbf{1/10} e Tomcat em \textbf{2} threads.
+\end{itemize}
+
+\section{CI/CD com Performance Gate no Jenkins (\texttt{33c9a5a})}
+
+Para travar regressões automaticamente, estruturou-se um Jenkins local via Docker + JCasC (\path{ci/jenkins/}, \path{docker-compose.jenkins.yml} e \path{Jenkinsfile}) com Maven, Node 20 e k6 embutidos, executando 6 estágios: Checkout, Backend Tests (131 testes JUnit), Frontend Build (\texttt{npm ci}, \texttt{npx tsc -b {-}{-}noEmit}, \texttt{npm run build}), Preflight de Observabilidade, \textbf{k6 Smoke Gate} (falha se \texttt{p95 >= 200 ms} ou qualquer erro) e \textbf{Post-Check no Prometheus} (falha se \texttt{hikaricp\_connections\_pending > 0}), arquivando \path{jenkins-smoke-summary.json} e \path{jenkins-prometheus-snapshot.json}.
+
+\subsection{Prova Real do Performance Gate (Injeção de Regressão)}
+
+Para comprovar o funcionamento da trava, uma regressão real foi injetada temporariamente no \texttt{car-service} (desativando a paginação padrão \texttt{size=20} $\rightarrow$ \texttt{2000} e reintroduzindo o N+1 \texttt{lazy} de imagens, preservando 100\% do contrato JSON e dos testes unitários) e em seguida revertida. O limite configurado de \textbf{200 ms} situa-se com folga entre o comportamento saudável (\textbf{$\sim$74--75 ms}) e o cenário regredido (\textbf{457 ms}), oferecendo boa margem contra ruído de execução sem perder sensibilidade para regressões reais.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{@{}lccccc>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Build} & \textbf{Status} & \textbf{Duração} & \textbf{JUnit / Front} & \textbf{k6 Gate} & \textbf{Prometheus} & \textbf{Resultado Observado} \\
+\midrule
+\#1 (Inicial) & \textbf{SUCCESS} & 218,8 s & PASS / PASS & PASS (75,1 ms) & PASS (0 pend.) & 1ª execução fria (cache Maven/npm) \\
+\#2 (N+1) & \textbf{FAILURE} & 123,8 s & \textbf{PASS / PASS} & \textbf{FAIL (exit 99)} & Skipped* (158 ms) & \textbf{\texttt{p95} = 457,35 ms}, \texttt{p99} = 1,30 s, 91 MB \\
+\#3 (Revert.) & \textbf{SUCCESS} & 121,5 s & PASS / PASS & PASS (73,8 ms) & PASS (0 pend.) & \texttt{p99} = 100,23 ms, 12 MB, Feed 37 ms \\
+\bottomrule
+\end{tabularx}
+\caption{Validação real do Performance Gate no Jenkins. No Build \#2, 100\% dos testes unitários (131/131) e o build do frontend passaram, mas o k6 barrou o pipeline. *O estágio \textit{Snapshot Prometheus} aparece em vermelho hachurado (158 ms) no Stage View por ter sido pulado/abortado em cascata após a falha do estágio anterior, e não por \texttt{hikariPending > 0}.}
+\end{table}
+
+\section{Stress Test, Breakpoint e Capacity Planning}
+
+O script \path{perf/k6/stress.js} (\texttt{ramping-arrival-rate}, $20 \rightarrow 250$ iters/s em 3 min, mix 90\% leitura / 10\% escrita orgânica) e a sonda de ruptura ($250 \rightarrow 550$ iters/s) foram executados sobre a versão otimizada para identificar o teto e o primeiro recurso a saturar. \textit{Nota: o stress test não foi executado sobre o Baseline V1; do Baseline conhece-se apenas a carga aplicada de 6,42 req/s (\texttt{p95} = 1,47 s), não seu ponto de ruptura exato.}
+
+\begin{table}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcrrrrrrrrr@{}}
+\toprule
+\textbf{Degrau (alvo)} & \textbf{Janela} & \textbf{req/s} & \textbf{p50} & \textbf{p95} & \textbf{p99} & \textbf{CPU} & \textbf{Hikari} & \textbf{Tomcat} & \textbf{GC (ms/s)} & \textbf{Seq / Idx} \\
+\midrule
+1. 20 iters/s & 0--30s & 23,2 & 11,2 ms & 20,2 ms* & 48,5 ms & 22,0\% & 0 / 0 & 1 & 0,7 & 50 / 1.352 \\
+2. 50 iters/s & 30--60s & 47,4 & 9,1 ms & 15,1 ms & 25,9 ms & 35,6\% & 1 / 0 & 1 & 2,0 & 124 / 6.177 \\
+3. 100 iters/s & 60--90s & 99,8 & 7,1 ms & 11,4 ms & 28,0 ms & 34--50\% & 1 / 0 & 2 & 1,6 & 244 / 11.841 \\
+4. 150 iters/s & 90--120s & 157,6 & 6,6 ms & 13,1 ms & 41,5 ms & 52--57\% & 1 / 0 & 3 & 2,9 & 380 / 18.676 \\
+\textbf{5. 200 iters/s} & \textbf{120--150s} & \textbf{213,3} & \textbf{6,6 ms} & \textbf{12,5 ms} & \textbf{32,5 ms} & \textbf{62--69\%} & \textbf{3 / 0} & \textbf{5} & \textbf{4,5} & \textbf{530 / 27.001} \\
+6. 250 iters/s & 150--180s & 271,2 & 6,8 ms & 14,7--25,6 ms & 32,3--77,2 ms & 77--80,9\% & 4 / 0 & 5 & 4,9--5,5 & 643 / 31.093 \\
+\addlinespace
+Sonda Ruptura & 250$\rightarrow$550 & 125--184 & 1,1--1,5 s & \textbf{2,7--3,6 s} & 3,6--5,0 s & \textbf{100,0\%} & \textbf{10 / 189} & \textbf{200} & 19--36 & 275 / 14k \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Curva de saturação no Prometheus (\texttt{step=15s}). *Em \texttt{t=15s} ocorreu pico transitório de aquecimento JIT/C2 de 309,7 ms, estabilizando em 20,2 ms em \texttt{t=30s}.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Breakpoint e efeito dominó (\textit{thrashing}):} acima de $\sim$270--290 req/s, a \textbf{CPU da JVM (2 vCPU) atingiu 100\% primeiro} (enquanto o PostgreSQL manteve \textit{cache hit} $>99,9\%$), sufocada pela serialização de listas não paginadas (\texttt{/comments} retornou 1,13M de linhas e \texttt{/chronic-issues/models} 873k linhas em 3 min). O colapso foi abrupto: Tomcat lotou (200/200), HikariCP enfileirou (10/10 + 189 pending), \texttt{p95} saltou para 3,38 s (26.853 \texttt{dropped\_iterations}) e a vazão recuou para 125--184 req/s.
+  \item \textbf{Margem operacional conservadora:} devido ao colapso abrupto logo acima de 271 req/s (CPU $\sim$81\%), adotou-se como referência segura o \textbf{Degrau 5 ($\sim$200--210 req/s, \texttt{p95} = 12,5 ms)}, que opera \textbf{22--26\% abaixo do teto medido} e preserva \textbf{31--38\% de folga de CPU} (uso entre 62--69\%) para absorver rajadas e pausas de GC.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}Xccc@{}}
+\toprule
+\textbf{Perfil de Uso} & \textbf{\texttt{think\_time}} & \textbf{Margem Segura (200--210 req/s)} & \textbf{Teto Medido (271 req/s)} \\
+\midrule
+\textbf{Navegação intensa} (rolagem rápida / múltiplos cliques) & 5 s / req & $\sim$1.000--1.050 usuários & $\sim$1.355 usuários \\
+\textbf{Navegação normal} (uso típico SaaS) & 10 s / req & \textbf{$\sim$2.000--2.100 usuários} & $\sim$2.710 usuários \\
+\textbf{Leitura calma} (leitura de crônicos e comentários) & 15 s / req & $\sim$3.000--3.150 usuários & $\sim$4.065 usuários \\
+\bottomrule
+\end{tabularx}
+\caption{Estimativa de capacidade (pós-otimização) para 1 réplica de 2 vCPU / 1 GB RAM ($\text{Usuários} \approx \text{req/s} \times \text{think\_time}$).}
+\end{table}
+
+\section{Trade-offs Medidos}
+
+Otimizações de performance sempre envolvem compensações práticas. Dois pontos concretos foram observados e medidos:
+
+\begin{enumerate}
+  \item \textbf{Integridade vs.\ Latência em escrita altamente concorrente:} na comparação direta a quente (Baseline vs.\ Otimização \#01), a latência dos 50 votos simultâneos no mesmo registro \textbf{não melhorou e não piorou de forma relevante} (\texttt{p95} de 1,28 s para 1,33 s). Como a latência já era alta no Baseline sem lock --- dominada pelas 50 requisições disputando 2 vCPU e 10 conexões do pool --- o \texttt{UPDATE} serializado no PostgreSQL adicionou custo desprezível; o ganho nessa correção foi estritamente de \textbf{integridade} (92\% $\rightarrow$ 0\% de perda), não de velocidade. \textit{(O valor de 1,56 s da Otimização \#02 foi medido em cold-start e não entra na comparação direta.)}
+  \item \textbf{Custo de espaço e \textit{write amplification} dos 15 índices (\path{V4__add_fk_indexes.sql}):} auditando \texttt{pg\_table\_size}, \texttt{pg\_indexes\_size} e \texttt{pg\_stat\_user\_indexes} após \texttt{pg\_stat\_reset()} + 1$\times$ \texttt{realistic-load.js} + 1$\times$ \texttt{vote-concurrency.js}:
+  \begin{itemize}
+    \item \textbf{Espaço em disco:} as 14 tabelas de domínio ocupam \textbf{7.736 kB}, todos os índices somam \textbf{3.848 kB} (49,7\% das tabelas) e os 15 índices da \texttt{V4} correspondem a \textbf{952 kB} (12,3\% das tabelas; total geral $\sim$11 MB).
+    \item \textbf{Índices ativos vs.\ ociosos:} \textbf{7 de 15 índices} (552 kB, 58\% da V4) foram efetivamente acionados (liderados por \texttt{idx\_user\_vehicles\_model\_id} com 921 scans e \texttt{idx\_vehicle\_images\_user\_vehicle\_id} com 650 scans), enquanto \textbf{8 de 15} (400 kB, 42\%) ficaram com \textbf{\texttt{idx\_scan = 0}}.
+    \item \textbf{Destaque crítico (\texttt{idx\_issue\_votes\_user\_id}):} maior índice individual da V4 (\textbf{224 kB}), registrou \texttt{idx\_scan = 0} --- gerando custo extra em todo \texttt{INSERT} de voto sem leitura associada no workload atual (a unicidade já usa \texttt{uk\_issue\_vote\_user}, com 50 scans). É candidato direto à remoção caso não haja consulta futura de histórico de votos por usuário. Os outros 7 ociosos são preventivos para fluxos não cobertos pelo k6 (setups, ocorrências e badges).
+  \end{itemize}
+\end{enumerate}
+
+\section{Validação no Navegador e Limitações do Experimento}
+
+\subsection{Validação Real no Frontend (DevTools)}
+
+Navegando manualmente no Feed conectado à base populada (2.000 veículos), o Chrome DevTools registrou \textbf{LCP = 0,39 s} ($< 2,5$ s), \textbf{CLS = 0}, \textbf{INP = 24 ms} ($< 200$ ms) e \texttt{GET /user-vehicles/feed?page=0\&size=20} com \textit{TTFB} de \textbf{49,87 ms} (total \textbf{72,43 ms}, payload de \textbf{$\sim$12,9 kB}). Foram observados três pontos de atenção para iteração futura: ausência de compressão HTTP (\texttt{server.compression.enabled=true} desligado por padrão), disparo duplo do Feed em modo dev (\texttt{<StrictMode>}, a confirmar em build de produção) e erros \texttt{404} no console oriundos de URLs sintéticas de imagens do seed.
+
+\subsection{Limitações Metodológicas}
+
+Para interpretar os resultados com rigor, devem ser consideradas quatro limitações explícitas deste laboratório:
+
+\begin{itemize}
+  \item \textbf{Ambiente compartilhado e banco sem cota:} o gerador de carga (\texttt{k6}), o \texttt{car-service} e o \texttt{postgres-perf} rodaram no mesmo host Docker, e apenas o \texttt{car-service} teve limite explícito de CPU/RAM (o PostgreSQL não recebeu teto rígido de recursos).
+  \item \textbf{Dataset integralmente em RAM:} com $\sim$11 MB totais, o banco inteiro cabe no \textit{shared\_buffers}/cache do sistema operacional. O \textit{Cache Hit Ratio} de $>99,9\%$ só se sustenta nesse volume; em bases de dezenas de GB (excedendo a RAM), I/O de disco e o \texttt{COUNT(*)} da paginação passarão a dominar antes da CPU.
+  \item \textbf{Execuções pontuais por cenário:} cada bateria comparativa corresponde a 1 execução controlada sobre \texttt{t=0} restaurado (com validação adicional em builds do Jenkins e na auditoria de índices), e não à média estatística de múltiplas repetições com intervalo de confiança.
+  \item \textbf{Aproximação de \textit{think\_time}:} a fórmula $\text{req/s} \times \text{think\_time}$ assume 1 requisição por interação. Como uma tela real pode disparar múltiplas APIs simultâneas (além de ativos estáticos), o número efetivo de usuários simultâneos cai proporcionalmente à quantidade de chamadas por tela.
+\end{itemize}
+
+\section{Decisão Arquitetural e Próximos Passos}
+
+Apesar de o Stress Test apontar exatamente quais otimizações serão necessárias caso a demanda ultrapasse $\sim$200--210 req/s por réplica (paginação em \texttt{/comments}, cache curto em \texttt{/chronic-issues/models}, migração de \texttt{Page/COUNT(*)} para \texttt{Slice}/cursor em bases maiores ou remoção de \texttt{idx\_issue\_votes\_user\_id}), decidiu-se \textbf{não introduzir Redis nem complexidade operacional adicional neste estágio}. Conhecer o teto real e o recurso limitante evita otimização prematura e direciona os próximos passos para itens de maior risco imediato em produção: blindagem de chamadas externas à FIPE (\textbf{H3}), higiene de chamadas/compressão no frontend (\textbf{H4}) e testes futuros com massa de dados acima da RAM disponível.
+
+\end{document}
