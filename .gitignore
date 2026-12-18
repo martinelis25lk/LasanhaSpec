@@ -32,9 +32,14 @@ replay_pid*
 .ctxt
 
 # Variaveis de Ambiente e Chaves
-.env
+.env*
+!.env.example
 *.pem
 *.key
+
+# Ansible (inventario e variaveis com segredos locais)
+infra/ansible/inventory.ini
+infra/ansible/group_vars/all.yml
 
 # Pacotes / Compactados
 *.zip
@@ -52,3 +57,6 @@ uploads/
 seed/dumps/
 *.dump
 perf/results/
+
+# Analises locais geradas fora do versionamento
+docs/lasanhaspec-context-analysis.*

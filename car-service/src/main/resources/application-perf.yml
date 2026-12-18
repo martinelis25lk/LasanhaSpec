@@ -31,7 +31,7 @@ cors:
 market-service:
   url: ${MARKET_SERVICE_URL:http://host.docker.internal:8081}
   username: ${MARKET_SERVICE_USER:market_internal}
-  password: ${MARKET_SERVICE_PASSWORD:REDACTED_PASSWORD}
+  password: ${MARKET_SERVICE_PASSWORD}
 
 storage:
   local:

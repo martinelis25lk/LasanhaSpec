@@ -7,7 +7,7 @@ services:
     ports:
       - "8082:8080"
     environment:
-      JENKINS_ADMIN_PASSWORD: admin
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD}
       JAVA_OPTS: "-Djenkins.install.runSetupWizard=false -Xms512m -Xmx1024m"
       CASC_JENKINS_CONFIG: /var/jenkins_home/casc_configs/casc.yaml
       MAVEN_OPTS: "-Dmaven.repo.local=/opt/maven-repo"

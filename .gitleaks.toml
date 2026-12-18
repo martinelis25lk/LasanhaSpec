@@ -1,0 +1,10 @@
+title = "LasanhaSpec gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Chaves ficticias exclusivas da suite de testes unitarios/integracao (H2)"
+paths = [
+    '''^car-service/src/test/''',
+]

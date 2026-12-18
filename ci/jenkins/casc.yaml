@@ -6,7 +6,7 @@ jenkins:
       allowsSignup: false
       users:
         - id: "admin"
-          password: "${JENKINS_ADMIN_PASSWORD:-admin}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
           name: "Administrador Local"
   authorizationStrategy:
     loggedInUsersCanDoAnything:

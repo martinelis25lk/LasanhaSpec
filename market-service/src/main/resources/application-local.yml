@@ -4,8 +4,8 @@ server:
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5433/${POSTGRES_DB:lasanhaspec}
-    username: ${POSTGRES_USER:guilherme}
-    password: ${POSTGRES_PASSWORD:REDACTED_PASSWORD}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -22,7 +22,7 @@ spring:
   security:
     user:
       name: ${MARKET_SERVICE_USER:market_internal}
-      password: ${MARKET_SERVICE_PASSWORD:REDACTED_PASSWORD}
+      password: ${MARKET_SERVICE_PASSWORD}
 
 management:
   endpoints:

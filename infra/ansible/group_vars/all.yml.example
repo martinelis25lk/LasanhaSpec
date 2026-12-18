@@ -1,0 +1,13 @@
+# Copie este arquivo para infra/ansible/group_vars/all.yml (ignorado pelo Git)
+# e preencha com os valores reais antes de executar o playbook.
+#
+# Recomendacao de seguranca: criptografe o jwt_secret (e demais segredos) com Ansible Vault:
+#   ansible-vault encrypt_string 'SEU_JWT_SECRET_BASE64' --name 'jwt_secret'
+---
+postgres_password: "CHANGE_ME"
+rabbitmq_password: "CHANGE_ME"
+jwt_secret: "CHANGE_ME"
+aws_access_key_id: "CHANGE_ME"
+aws_secret_access_key: "CHANGE_ME"
+aws_s3_bucket_name: "CHANGE_ME"
+certbot_email: "you@example.com"

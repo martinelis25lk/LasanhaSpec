@@ -99,22 +99,22 @@
         content: |
           POSTGRES_DB=lasanhaspec
           POSTGRES_USER=postgres
-          POSTGRES_PASSWORD=REDACTED_PASSWORD
+          POSTGRES_PASSWORD={{ postgres_password }}
           SPRING_DATASOURCE_USERNAME=postgres
-          SPRING_DATASOURCE_PASSWORD=REDACTED_PASSWORD
+          SPRING_DATASOURCE_PASSWORD={{ postgres_password }}
           SPRING_FLYWAY_USER=postgres
-          SPRING_FLYWAY_PASSWORD=REDACTED_PASSWORD
+          SPRING_FLYWAY_PASSWORD={{ postgres_password }}
           SPRING_JPA_HIBERNATE_DDL_AUTO=update
           RABBITMQ_USER=guest
-          RABBITMQ_PASSWORD=REDACTED_PASSWORD
-          JWT_SECRET=REDACTED_JWT_SECRET
+          RABBITMQ_PASSWORD={{ rabbitmq_password }}
+          JWT_SECRET={{ jwt_secret }}
           JWT_EXPIRATION=86400000
           MARKET_SERVICE_URL=http://market-service:8081
           ALLOWED_ORIGINS=*
           AWS_REGION=us-east-1
-          AWS_ACCESS_KEY_ID=test
-          AWS_SECRET_ACCESS_KEY=test
-          AWS_S3_BUCKET_NAME=test-bucket
+          AWS_ACCESS_KEY_ID={{ aws_access_key_id }}
+          AWS_SECRET_ACCESS_KEY={{ aws_secret_access_key }}
+          AWS_S3_BUCKET_NAME={{ aws_s3_bucket_name }}
         owner: ubuntu
         group: ubuntu
         mode: '0600'
@@ -151,5 +151,5 @@
         -d lasanhaspecs.duckdns.org
         --non-interactive
         --agree-tos
-        -m you@example.com
+        -m {{ certbot_email }}
         --redirect

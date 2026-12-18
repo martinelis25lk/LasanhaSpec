@@ -21,7 +21,7 @@ public class MarketServiceClient {
     public MarketServiceClient(WebClient.Builder builder,
                                @Value("${market-service.url}") String marketServiceUrl,
                                @Value("${market-service.username:market_internal}") String username,
-                               @Value("${market-service.password:REDACTED_PASSWORD}") String password) {
+                               @Value("${market-service.password:}") String password) {
         WebClient.Builder clientBuilder = builder.baseUrl(marketServiceUrl);
         if (username != null && !username.isBlank() && password != null && !password.isBlank()) {
             clientBuilder.defaultHeaders(headers -> headers.setBasicAuth(username, password));

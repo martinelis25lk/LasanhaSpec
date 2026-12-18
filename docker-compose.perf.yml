@@ -43,7 +43,7 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
       MARKET_SERVICE_URL: ${MARKET_SERVICE_URL:-http://host.docker.internal:8081}
       MARKET_SERVICE_USER: ${MARKET_SERVICE_USER:-market_internal}
-      MARKET_SERVICE_PASSWORD: ${MARKET_SERVICE_PASSWORD:-REDACTED_PASSWORD}
+      MARKET_SERVICE_PASSWORD: ${MARKET_SERVICE_PASSWORD}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
       interval: 10s
@@ -89,8 +89,8 @@ services:
     image: grafana/grafana:11.2.0
     container_name: lasanhaspec-grafana
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/json/lasanhaspec-v1-baseline.json
     ports:
